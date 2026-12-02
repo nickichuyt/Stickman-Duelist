@@ -1,0 +1,70 @@
+name: iOS (.ipa nachbauen)
+
+# Baut nur die unsignierte .ipa und lädt sie in ein bestehendes Release hoch.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release-Tag'
+        required: true
+        default: 'pre-1.0.0'
+      runner:
+        description: 'macOS-Runner (macos-latest, macos-15, macos-14, macos-15-intel)'
+        required: true
+        default: 'macos-latest'
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ github.event.inputs.tag }}
+
+jobs:
+  ios:
+    runs-on: ${{ github.event.inputs.runner || 'macos-latest' }}
+    timeout-minutes: 60
+    steps:
+      - name: Code holen (Repo nutzt SHA-256, daher git clone statt actions/checkout)
+        shell: bash
+        run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: aarch64-apple-ios }
+      - run: npm ci
+      - name: iOS-Projekt erzeugen
+        run: npx tauri ios init --ci
+      - name: Info.plist anpassen (Querformat, lokales Netzwerk)
+        run: |
+          P=$(find src-tauri/gen/apple -name Info.plist -path '*_iOS*' | head -1)
+          echo "Info.plist: $P"
+          /usr/libexec/PlistBuddy -c "Delete :UISupportedInterfaceOrientations" "$P" || true
+          /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations array" "$P"
+          /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations:0 string UIInterfaceOrientationLandscapeLeft" "$P"
+          /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations:1 string UIInterfaceOrientationLandscapeRight" "$P"
+          /usr/libexec/PlistBuddy -c "Add :UIRequiresFullScreen bool true" "$P" || true
+          /usr/libexec/PlistBuddy -c "Add :UIStatusBarHidden bool true" "$P" || true
+          /usr/libexec/PlistBuddy -c "Add :NSLocalNetworkUsageDescription string Für LAN-Duelle im selben WLAN." "$P" || true
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" "$P" || true
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true" "$P" || true
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" "$P" || true
+      - name: Unsigniert bauen
+        run: |
+          cd src-tauri/gen/apple
+          PROJ=$(ls -d *.xcodeproj | head -1)
+          SCHEME=$(xcodebuild -list -project "$PROJ" | awk '/Schemes:/{f=1;next} f&&NF{print $1; exit}')
+          echo "Projekt $PROJ, Schema $SCHEME"
+          xcodebuild -project "$PROJ" -scheme "$SCHEME" -configuration release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" build
+      - name: IPA packen
+        run: |
+          APP=$(find src-tauri/gen/apple/build/Build/Products -name '*.app' -type d | head -1)
+          echo "App: $APP"
+          mkdir -p Payload out && cp -R "$APP" Payload/
+          zip -qry "out/Stickman-Duelist_${TAG}_ios-unsigned.ipa" Payload
+      - name: In Release hochladen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" out/*.ipa -R "$GITHUB_REPOSITORY" --clobber
+
