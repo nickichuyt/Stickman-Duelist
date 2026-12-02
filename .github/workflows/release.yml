@@ -125,6 +125,19 @@ jobs:
           /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" "$P" || true
           /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true" "$P" || true
           /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" "$P" || true
+      - name: Rust-Bibliothek für iOS vorbauen
+        run: |
+          export IPHONEOS_DEPLOYMENT_TARGET=14.0
+          cargo build --manifest-path src-tauri/Cargo.toml --target aarch64-apple-ios --release --lib
+          for c in release Release; do
+            mkdir -p "src-tauri/gen/apple/Externals/arm64/$c"
+            cp src-tauri/target/aarch64-apple-ios/release/libstickman_duelist_lib.a "src-tauri/gen/apple/Externals/arm64/$c/libapp.a"
+          done
+          PBX=$(ls src-tauri/gen/apple/*.xcodeproj/project.pbxproj)
+          grep -n "libapp" "$PBX" | head -5
+          # Tauris Xcode-Skriptphase erwartet ein laufendes "tauri ios build" – die Bibliothek ist schon gebaut, also abschalten
+          perl -0pi -e 's/(shellScript = ")((?:[^"\\]|\\.)*xcode-script(?:[^"\\]|\\.)*)(";)/${1}exit 0${3}/g' "$PBX"
+          grep -c "xcode-script" "$PBX" || true
       - name: Unsigniert bauen
         run: |
           cd src-tauri/gen/apple
