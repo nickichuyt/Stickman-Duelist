@@ -2,9 +2,10 @@
 /* ===== LAN-Multiplayer (Beta) – Host simuliert, Clients senden Eingaben ===== */
 const Net = {
   ws: null, role: null, code: null, myId: null, clients: {}, inputs: {}, sklSeen: {}, onUpdate: null, ctrl: null, frame: 0, snap: null, lastSnap: null, lastSend: 0, lastIn: '',
-  available() { return location.protocol.startsWith('http'); },
+  isApp: !!window.__TAURI__, server: null, ip: null,
+  available() { return this.isApp || location.protocol.startsWith('http'); },
   connect(cb) {
-    const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';
+    const url = (!this.isApp && location.protocol === 'https:' ? 'wss://' : 'ws://') + (this.server || location.host) + '/ws';
     try { this.ws = new WebSocket(url); } catch (e) { toast('📡 Verbindung fehlgeschlagen'); this.role = null; return; }
     this.ws.onopen = cb;
     this.ws.onmessage = e => { try { this.onMsg(JSON.parse(e.data)); } catch (er) { console.error(er); } };
@@ -19,9 +20,18 @@ const Net = {
   },
   send(o) { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(o)); },
   broadcast(o) { if (this.role === 'host') this.send(o); },
-  host(cb) { this.leave(); this.role = 'host'; this.clients = {}; this.inputs = {}; this.code = null; this.onUpdate = cb; this.connect(() => this.send({ t: 'host' })); },
-  join(code, cb) {
+  async host(cb) {
+    this.leave(); this.role = 'host'; this.clients = {}; this.inputs = {}; this.code = null; this.onUpdate = cb;
+    if (this.isApp) {
+      try { this.ip = await window.__TAURI__.core.invoke('lan_start'); }
+      catch (e) { toast('📡 ' + e); this.role = null; if (cb) cb(); return; }
+      this.server = '127.0.0.1:8765';
+    } else { this.server = location.host; this.ip = location.hostname; }
+    this.connect(() => this.send({ t: 'host' }));
+  },
+  join(code, cb, ip) {
     this.leave(); this.role = 'client'; this.onUpdate = cb; this.myId = null; const p = Save.data.profiles[0];
+    ip = (ip || '').trim(); this.server = ip ? (ip.includes(':') ? ip : ip + ':8765') : location.host;
     this.ctrl = new Controller(isTouch ? 'touch' : 'solo');
     this.connect(() => this.send({ t: 'join', code: String(code).trim(), name: p.name, color: p.color, hat: p.hat }));
   },

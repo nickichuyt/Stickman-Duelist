@@ -172,7 +172,7 @@ function showLAN() {
       const cl = Object.values(Net.clients);
       return screen(lanBack, el('h2', {}, '📡 LAN-Host'),
         el('p', {}, 'Raum-Code für Mitspieler:'), el('code', { class: 'big' }, Net.code || '…'),
-        el('p', { class: 'sub' }, 'Mitspieler öffnen ' + location.host + ' im selben WLAN → LAN → Beitreten'),
+        el('p', { class: 'sub' }, Net.isApp ? 'Mitspieler: App öffnen → LAN → Beitreten mit IP ' + (Net.ip || '…') + ' und dem Code (oder im Browser http://' + (Net.ip || '…') + ':8765 öffnen)' : 'Mitspieler öffnen ' + location.host + ' im selben WLAN → LAN → Beitreten'),
         el('div', { class: 'lanlist' }, el('div', {}, '🧑 ' + Save.data.profiles[0].name + ' (Host)'), cl.map(c => el('div', { style: `color:${c.color}` }, '📡 ' + c.name)), cl.length ? null : el('div', { class: 'sub' }, 'Warte auf Mitspieler …')),
         el('div', { class: 'row' },
           el('span', {}, 'Arena: '), el('select', { onchange: e => LS.map = e.target.value }, el('option', { value: 'random' }, '🎲 Zufall (kuratiert)'), HAND_MAPS.map((m, i) => el('option', { value: i, selected: LS.map == i ? 'selected' : null }, m.name))),
@@ -193,14 +193,15 @@ function showLAN() {
         el('p', {}, Net.myId ? '✅ Verbunden! Du bist Spieler ' + (Net.myId + 1) + '.' : 'Verbinde …'),
         el('p', { class: 'sub' }, 'Warte, bis der Host das Spiel startet. Steuerung: ' + SCHEMES[Net.ctrl.scheme].name)));
     }
-    let code = '';
+    let code = '', ip = Net.isApp ? (localStorage.getItem('sd_lan_ip') || '') : location.host;
     screen(lanBack, el('h2', {}, '📡 LAN-Multiplayer (Beta)'),
       el('p', { class: 'sub' }, 'Alle Geräte müssen im selben WLAN sein. Kuratierte Arenen und Waffen, bis zu 4 Spieler.'),
       el('div', { class: 'grid' },
         el('div', { class: 'tile', onclick: () => Net.host(render) }, el('span', { class: 'ico' }, '🖥️'), el('h3', {}, 'Spiel hosten'), el('p', {}, 'Dieser Rechner berechnet das Spiel, andere treten mit dem Code bei.')),
         el('div', { class: 'tile' }, el('span', { class: 'ico' }, '📱'), el('h3', {}, 'Beitreten'),
+          el('input', { type: 'text', placeholder: 'IP des Hosts', value: ip, style: 'width:170px;margin:4px 0', oninput: e => ip = e.target.value }), el('br'),
           el('input', { type: 'text', placeholder: 'Raum-Code', style: 'width:120px', oninput: e => code = e.target.value }),
-          el('button', { class: 'btn', onclick: () => { if (code.trim()) Net.join(code, render); } }, 'Beitreten'))));
+          el('button', { class: 'btn', onclick: () => { if (!code.trim()) return; if (Net.isApp && !ip.trim()) return toast('Bitte die IP des Hosts eingeben'); if (Net.isApp) localStorage.setItem('sd_lan_ip', ip.trim()); Net.join(code, render, ip); } }, 'Beitreten'))));
   };
   render();
 }

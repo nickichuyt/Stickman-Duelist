@@ -1,0 +1,27 @@
+[package]
+name = "stickman-duelist"
+version = "1.0.0"
+description = "Stickman Duelist – Ragdoll-Stickman-Duelle"
+edition = "2021"
+
+[lib]
+name = "stickman_duelist_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde_json = "1"
+tokio = { version = "1", features = ["net", "sync", "io-util", "macros", "rt"] }
+tokio-tungstenite = "0.24"
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+rand = "0.8"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

@@ -2,8 +2,12 @@
 
 Ragdoll-Stickman-Duelle im Browser – lokal 1–4 Spieler, CPU-Gegner, LAN (Beta). Kein Build nötig.
 
-## Starten
-- **Offline:** `index.html` im Browser öffnen (alles außer LAN funktioniert).
+## Download
+Fertige Apps unter **Releases**: Linux (.AppImage/.deb), Windows (Setup/portable .exe), Android (.apk, unsigniert), iOS (.ipa, unsigniert). Alles läuft offline.
+Neues Release bauen: Tag `pre-*` oder `v*` pushen (GitHub Actions, `.github/workflows/release.yml`).
+
+## Starten (Quellcode)
+- **Offline:** `web/index.html` im Browser öffnen (alles außer LAN funktioniert).
 - **Mit LAN:** `./start.sh` (oder `python3 server.py`) → http://localhost:8765. Andere Geräte im WLAN öffnen `http://<IP>:8765` → LAN → Raum-Code eingeben.
 
 ## Steuerung
@@ -23,5 +27,7 @@ Ragdoll-Stickman-Duelle im Browser – lokal 1–4 Spieler, CPU-Gegner, LAN (Bet
 Battle mit Farbkreis-Teams, Survival (Koop, Upgrades, Reroll, Basis), Boss-Modus (ab Level 12), 6 Minispiele,
 7 Regel-Modifikatoren, Map-Editor, Waffen-Upgrades/Evolution, Meisterschaften, Hüte, Hintergründe, Login-Bonus,
 Physik-Profile (Retro-Editionen), Regeln Schwerkraft / Instant-KO / Energieschild.
+
+App lokal bauen: `npm ci && npx tauri build` (Tauri 2, Rust). Der LAN-Server ist in der App eingebaut (`src-tauri/src/lan.rs`).
 
 Tests: `cd tests && npm i && node smoke.js` (benötigt laufenden Server).

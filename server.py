@@ -8,7 +8,7 @@ Start:  python3 server.py [PORT]      (Standard-Port 8765)
 """
 import asyncio, base64, hashlib, json, mimetypes, os, random, socket, struct, sys
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'web')
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
 GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
 rooms = {}          # code -> {'host': Conn, 'clients': {id: Conn}, 'next': int}

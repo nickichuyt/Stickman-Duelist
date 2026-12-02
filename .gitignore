@@ -1,3 +1,7 @@
 tests/node_modules/
 tests/*.png
 __pycache__/
+node_modules/
+src-tauri/target/
+src-tauri/gen/
+dist-out/
