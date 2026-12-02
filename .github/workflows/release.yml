@@ -22,7 +22,9 @@ jobs:
   linux:
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - name: Code holen (Repo nutzt SHA-256, daher git clone statt actions/checkout)
+        shell: bash
+        run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - uses: dtolnay/rust-toolchain@stable
@@ -43,7 +45,9 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Code holen (Repo nutzt SHA-256, daher git clone statt actions/checkout)
+        shell: bash
+        run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - uses: dtolnay/rust-toolchain@stable
@@ -61,7 +65,9 @@ jobs:
   android:
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - name: Code holen (Repo nutzt SHA-256, daher git clone statt actions/checkout)
+        shell: bash
+        run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - uses: actions/setup-java@v4
@@ -95,7 +101,9 @@ jobs:
   ios:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Code holen (Repo nutzt SHA-256, daher git clone statt actions/checkout)
+        shell: bash
+        run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - uses: dtolnay/rust-toolchain@stable
@@ -164,4 +172,4 @@ jobs:
           LAN: Ein Gerät hostet (LAN → Spiel hosten), die anderen treten mit IP + Raum-Code bei (Port 8765, selbes WLAN).
           EOF
           gh release delete "$TAG" -R "$GITHUB_REPOSITORY" -y 2>/dev/null || true
-          gh release create "$TAG" -R "$GITHUB_REPOSITORY" --prerelease --title "Stickman Duelist $TAG" --notes-file notes.md --target "$GITHUB_SHA" dist/*
+          gh release create "$TAG" -R "$GITHUB_REPOSITORY" --prerelease --title "Stickman Duelist $TAG" --notes-file notes.md dist/*
