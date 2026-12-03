@@ -52,6 +52,10 @@ jobs:
           /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations array" "$P"
           /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations:0 string UIInterfaceOrientationLandscapeLeft" "$P"
           /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations:1 string UIInterfaceOrientationLandscapeRight" "$P"
+          /usr/libexec/PlistBuddy -c "Delete :UISupportedInterfaceOrientations~ipad" "$P" || true
+          /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations~ipad array" "$P"
+          /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations~ipad:0 string UIInterfaceOrientationLandscapeLeft" "$P"
+          /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations~ipad:1 string UIInterfaceOrientationLandscapeRight" "$P"
           /usr/libexec/PlistBuddy -c "Add :UIRequiresFullScreen bool true" "$P" || true
           /usr/libexec/PlistBuddy -c "Add :UIStatusBarHidden bool true" "$P" || true
           /usr/libexec/PlistBuddy -c "Add :NSLocalNetworkUsageDescription string Für LAN-Duelle im selben WLAN." "$P" || true
@@ -86,9 +90,9 @@ jobs:
           sleep 20; xcrun simctl io "$DEV" screenshot out/ipad-1-menue.png
           xcrun simctl terminate "$DEV" net.nickishost.stickmanduelist || true
           xcrun simctl launch --stdout="$PWD/out/stdout2.txt" --stderr="$PWD/out/stderr2.txt" "$DEV" net.nickishost.stickmanduelist -sdTest
-          sleep 22; xcrun simctl io "$DEV" screenshot out/ipad-2-kampf.png
+          sleep 30; xcrun simctl io "$DEV" screenshot out/ipad-2-kampf.png
           sleep 4; xcrun simctl io "$DEV" screenshot out/ipad-3-kampf.png
-          xcrun simctl spawn "$DEV" log show --last 4m --style compact --predicate 'process CONTAINS "stickman"' > out/log.txt || true
+          xcrun simctl spawn "$DEV" log show --last 4m --style compact --info --predicate 'process CONTAINS[c] "stickman" OR eventMessage CONTAINS "SDNative"' > out/log.txt || true
           echo "--- stderr"; cat out/stderr.txt out/stderr2.txt 2>/dev/null | grep -i sdnative | tail -20
           echo "--- log"; grep -i -E "sdnative|error" out/log.txt | tail -20
       - uses: actions/upload-artifact@v4
