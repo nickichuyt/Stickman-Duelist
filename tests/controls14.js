@@ -1,0 +1,97 @@
+// Tests für 1.4: Auto-Steuerung, Controller-Abfrage, Sprungsteuerung, Skill-Puffer, Remapping, Touch-Bedienung
+const { chromium } = require('playwright-core');
+const FAKEPAD = `window.__pad = { buttons: Array.from({length: 17}, () => ({ pressed: false, value: 0 })), axes: [0, 0, 0, 0], index: 0, connected: true, id: 'Testpad' };
+navigator.getGamepads = () => [window.__pad];`;
+(async () => {
+  const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome-stable', headless: true, args: ['--no-sandbox'] });
+  const errs = []; const ok = (n, c, i) => console.log((c ? 'OK   ' : 'FAIL ') + n + (i != null ? '  ' + JSON.stringify(i) : ''));
+  const p = await b.newPage({ viewport: { width: 1366, height: 768 } }); p.on('pageerror', e => errs.push(e.message));
+  await p.addInitScript(FAKEPAD);
+  await p.goto('http://localhost:8765/'); await p.waitForTimeout(700); await p.evaluate(() => closeModal());
+  // 1 Spieler: Auto, Tastatur + Controller gleichzeitig, keine Abfrage
+  let r = await p.evaluate(() => {
+    showSetup({ kind: 'battle', humans: 1 }); const S = SETUPS['battle:1']; const sch = S.slots[0].scheme;
+    startFromSetup(S); G.mode.countdown = 0; const f = G.fighters[0];
+    Keys.KeyD = true; stepGame(1 / 60); const kb = f.input.x; Keys.KeyD = false;
+    __pad.axes[0] = -1; stepGame(1 / 60); const pad = f.input.x; __pad.axes[0] = 0;
+    __pad.buttons[0].pressed = true; PadPrompt.check(); const prompt = PadPrompt.open; __pad.buttons[0].pressed = false; PadPrompt.check();
+    return { sch, kb, pad, prompt };
+  });
+  ok('1 Spieler: Schema Auto', r.sch === 'auto', r); ok('Auto: Tastatur wirkt', r.kb === 1); ok('Auto: Controller wirkt', r.pad === -1); ok('Keine Controller-Abfrage bei einem Spieler', r.prompt == null);
+  // 2 Spieler: Tastatur automatisch aufgeteilt, Controller wird abgefragt
+  r = await p.evaluate(() => {
+    quitToMenu(); Pads.assigned = {}; Pads.prev = {};
+    showSetup({ kind: 'battle', humans: 2 }); const S = SETUPS['battle:2'];
+    const before = S.slots.filter(s => s.type === 'human').map(s => s.scheme);
+    __pad.buttons[2].pressed = true; PadPrompt.check(); const open = PadPrompt.open;
+    __pad.buttons[2].pressed = false; __pad.axes[0] = 1; PadPrompt.check(); __pad.axes[0] = 0; PadPrompt.check();
+    __pad.buttons[0].pressed = true; PadPrompt.check(); __pad.buttons[0].pressed = false; PadPrompt.check();
+    const after = S.slots.filter(s => s.type === 'human').map(s => s.scheme);
+    return { before, open, after, modal: !!document.querySelector('.modal') };
+  });
+  ok('2 Spieler: Tastatur automatisch aufgeteilt', r.before.join() === 'kb1,kb2', r.before);
+  ok('Controller-Abfrage erscheint', r.open === 0); ok('Controller per Steuerkreuz/A Spieler 2 zugewiesen', r.after.join() === 'kb1,pad1', r.after);
+  // Sprungsteuerung
+  r = await p.evaluate(() => {
+    const run = (holdFrames) => {
+      quitToMenu(); startGame(new BattleMode({ slots: [{ type: 'human', scheme: 'kb1', team: 0, profile: 0, weapon: 'sword' }, { type: 'cpu', team: 1, look: randomLook(1), weapon: 'bow', ai: 0 }], map: HAND_MAPS[0], rules: makeRules({}, 'normal'), rounds: 3 }));
+      const [f, e] = G.fighters; e.ai = 0; reviveF(f, [700, 600]); reviveF(e, [1100, 600]); G.mode.countdown = 0;
+      for (let i = 0; i < 40; i++) stepGame(1 / 60);
+      const y0 = f.y; let minY = f.y; Keys.KeyW = true;
+      for (let i = 0; i < 90; i++) { if (i === holdFrames) Keys.KeyW = false; stepGame(1 / 60); minY = Math.min(minY, f.y); }
+      Keys.KeyW = false; return Math.round(y0 - minY);
+    };
+    const full = run(60), short = run(22);
+    // schnelles Fallen
+    const fall = (down) => { quitToMenu(); startGame(new BattleMode({ slots: [{ type: 'human', scheme: 'kb1', team: 0, profile: 0, weapon: 'sword' }, { type: 'cpu', team: 1, look: randomLook(1), weapon: 'bow', ai: 0 }], map: HAND_MAPS[0], rules: makeRules({}, 'normal'), rounds: 3 }));
+      const [f, e] = G.fighters; e.ai = 0; reviveF(f, [800, 100]); reviveF(e, [1100, 600]); G.mode.countdown = 0; f.y = 100; f.vy = 0; f.onGround = false;
+      Keys.KeyS = down; for (let i = 0; i < 20; i++) stepGame(1 / 60); Keys.KeyS = false; return Math.round(f.y); };
+    return { full, short, normalFall: fall(false), fastFall: fall(true) };
+  });
+  ok('Lang halten = hoher Sprung, kurz = niedriger', r.full > r.short * 1.4 && r.short > 40, r);
+  ok('In der Luft runter = schneller fallen', r.fastFall > r.normalFall + 15, { normal: r.normalFall, schnell: r.fastFall });
+  // Skill-Puffer
+  r = await p.evaluate(() => {
+    const f = G.fighters[0]; f.weapons = [WMAP.sword]; f.skCd = [{ 0: .2 }, {}]; f.sklBuf = 0; G.mode.countdown = 0;
+    Keys.KeyG = true; stepGame(1 / 60); Keys.KeyG = false;
+    for (let i = 0; i < 18; i++) stepGame(1 / 60);
+    return { used: (f.skCd[0][0] || 0) > 1 };
+  });
+  ok('Skill-Druck wird gepuffert, bis der Skill bereit ist', r.used, r);
+  // Remapping
+  r = await p.evaluate(() => {
+    setKey('kb1', 'atk', 'KeyX'); const f = G.fighters[0]; f.ctrl.scheme = 'kb1'; f.cd = [0, 0];
+    Keys.KeyX = true; const inp = f.ctrl.poll(1); Keys.KeyX = false; const name = SCHEMES.kb1.name;
+    setPadButton('atk', 5); __pad.buttons[5].pressed = true; const pr = Pads.read(__pad); __pad.buttons[5].pressed = false;
+    resetKeymap('kb1'); resetKeymap('pad'); return { atk: inp.atk, name, padAtk: pr.atk, restored: SCHEMES.kb1.atk.join() };
+  });
+  ok('Tastatur umbelegt (Angriff auf X)', r.atk && r.name.includes('X Angriff'), r.name); ok('Controller-Taste umbelegt', r.padAtk); ok('Standard wiederhergestellt', r.restored === 'KeyF');
+  await p.evaluate(() => { showSettings(); }); await p.waitForTimeout(300); await p.screenshot({ path: 'tests/shots/remap.png', fullPage: false });
+  ok('Einstellungen zeigen Tastenbelegung', await p.evaluate(() => !!document.querySelector('#remapcard .remaprow')));
+  // Touch
+  const ctx = await b.newContext({ viewport: { width: 1180, height: 820 }, hasTouch: true, isMobile: true });
+  const t = await ctx.newPage(); t.on('pageerror', e => errs.push('touch ' + e.message));
+  await t.goto('http://localhost:8765/'); await t.waitForTimeout(700);
+  await t.evaluate(() => { closeModal(); showSetup({ kind: 'battle', humans: 1 }); startFromSetup(SETUPS['battle:1']); G.mode.countdown = 0; });
+  await t.waitForTimeout(300);
+  const L = await t.evaluate(() => TouchUI.layout('all'));
+  const touch = async (type, pts) => t.evaluate(([type, pts]) => {
+    const cv = document.querySelector('#game'), mk = (p, i) => new Touch({ identifier: p.id ?? i, target: cv, clientX: p.x, clientY: p.y });
+    const list = pts.map(mk); cv.dispatchEvent(new TouchEvent(type, { changedTouches: list, touches: type === 'touchend' ? [] : list, bubbles: true, cancelable: true }));
+  }, [type, pts]);
+  await touch('touchstart', [{ id: 1, x: L.joy.x, y: L.joy.y }]); await touch('touchmove', [{ id: 1, x: L.joy.x + 80, y: L.joy.y }]);
+  await touch('touchstart', [{ id: 2, x: L.atk.x, y: L.atk.y }]);
+  await t.waitForTimeout(200);
+  r = await t.evaluate(() => ({ x: G.fighters[0].input.x, atk: G.fighters[0].input.atk }));
+  ok('Touch-Joystick bewegt, Angriffsknopf greift', r.x > .9 && r.atk, r);
+  await t.screenshot({ path: 'tests/shots/touch-controls.png' });
+  await touch('touchend', [{ id: 1, x: 0, y: 0 }, { id: 2, x: 0, y: 0 }]);
+  // Verschieben
+  await t.evaluate(() => { togglePause(); startTouchEdit(); }); await t.waitForTimeout(200);
+  await touch('touchstart', [{ id: 5, x: L.atk.x, y: L.atk.y }]); await touch('touchmove', [{ id: 5, x: L.atk.x - 200, y: L.atk.y - 150 }]); await touch('touchend', [{ id: 5, x: 0, y: 0 }]);
+  r = await t.evaluate(() => { const n = TouchUI.layout('all').atk; return { x: Math.round(n.x), y: Math.round(n.y), saved: !!(Save.data.settings.touchLayout.all || {}).atk }; });
+  ok('Knopf im Pausenmodus verschoben und gespeichert', r.saved && Math.abs(r.x - (L.atk.x - 200)) < 3, r);
+  await t.screenshot({ path: 'tests/shots/touch-edit.png' });
+  console.log('Fehler:', errs.length, errs.slice(0, 5));
+  await b.close();
+})();

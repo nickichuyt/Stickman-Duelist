@@ -480,9 +480,53 @@ function drawHUD(c) {
   const ban = M && M.banner;
   if (ban && ban.t > 0) { c.font = '900 60px Arial Black, sans-serif'; c.textAlign = 'center'; c.lineWidth = 10; c.strokeStyle = '#14122a'; c.globalAlpha = Math.min(1, ban.t * 2); c.strokeText(ban.txt, vw / 2, innerHeight * .42); c.fillStyle = ban.c || '#fff'; c.fillText(ban.txt, vw / 2, innerHeight * .42); c.globalAlpha = 1; }
   if (M && M.countdown > 0) { const n2 = Math.ceil(M.countdown); c.font = '900 96px Arial Black, sans-serif'; c.textAlign = 'center'; c.lineWidth = 10; c.strokeStyle = '#14122a'; c.strokeText(n2, vw / 2, innerHeight * .56); c.fillStyle = '#ffd34b'; c.fillText(n2, vw / 2, innerHeight * .56); }
-  for (const z of Object.values(TJS)) if (z.active) { c.globalAlpha = .35; c.fillStyle = '#fff'; c.beginPath(); c.arc(z.ox, z.oy, 60, 0, TAU); c.fill(); c.globalAlpha = .8; c.beginPath(); c.arc(z.ox + z.x * 60, z.oy + z.y * 60, 26, 0, TAU); c.fill(); c.globalAlpha = 1; }
-  if (touchSplit && G.running) { c.strokeStyle = '#ffffff33'; c.setLineDash([8, 8]); c.beginPath(); c.moveTo(vw / 2, 60); c.lineTo(vw / 2, innerHeight); c.stroke(); c.setLineDash([]); }
+  drawTouchControls(c);
   c.textAlign = 'left';
+}
+
+/* Feste Touch-Bedienung in der Farbe des Sticks */
+function nextSkillInfo(f) {
+  const w = f && f.weapons && f.weapons[0]; if (!w || !w.skills.length) return null;
+  let best = null;
+  for (let k = 0; k < w.skills.length; k++) {
+    const cd = (f.skCd && f.skCd[0] && f.skCd[0][k]) || 0;
+    if (cd <= 0) return { c: w.skills[k].c, frac: 0 };
+    const frac = cd / w.skills[k].cd; if (!best || frac < best.frac) best = { c: w.skills[k].c, frac };
+  }
+  return best;
+}
+function drawTouchControls(c) {
+  if (!isTouch && !TouchUI.edit) return;
+  const act = TouchUI.active(); if (!act.length) return;
+  const ring = (x, y, r, w, col) => { c.lineWidth = w; c.strokeStyle = col; c.beginPath(); c.arc(x, y, r, 0, TAU); c.stroke(); };
+  for (const { zone, color, f } of act) {
+    const L = TouchUI.layout(zone), z = TouchUI.z[zone], col = color || '#3fa9ff', base = TouchUI.edit ? .9 : .5;
+    const j = L.joy;
+    c.globalAlpha = base * .45; c.fillStyle = col; c.beginPath(); c.arc(j.x, j.y, j.r, 0, TAU); c.fill();
+    c.globalAlpha = base + .2; ring(j.x, j.y, j.r, 5, '#14122a'); ring(j.x, j.y, j.r, 2.5, '#ffffff');
+    const kx = j.x + z.joy.x * j.r * .72, ky = j.y + z.joy.y * j.r * .72;
+    c.globalAlpha = Math.min(1, base + .4); c.fillStyle = col; c.beginPath(); c.arc(kx, ky, j.r * .44, 0, TAU); c.fill(); ring(kx, ky, j.r * .44, 3, '#ffffff');
+    const btn = (b, pressed, glyph) => {
+      c.globalAlpha = pressed ? .95 : base + .15; c.fillStyle = col; c.beginPath(); c.arc(b.x, b.y, b.r * (pressed ? .92 : 1), 0, TAU); c.fill();
+      ring(b.x, b.y, b.r, 4, '#14122a'); ring(b.x, b.y, b.r, 2, '#ffffff');
+      c.globalAlpha = 1; c.strokeStyle = '#ffffff'; c.fillStyle = '#ffffff'; c.lineCap = 'round'; c.lineJoin = 'round'; glyph(b.x, b.y, b.r);
+    };
+    btn(L.atk, z.btn.atk != null, (x, y, r) => { c.lineWidth = r * .14; c.beginPath(); c.moveTo(x - r * .38, y + r * .38); c.lineTo(x + r * .4, y - r * .4); c.stroke(); c.beginPath(); c.moveTo(x - r * .42, y + r * .08); c.lineTo(x - r * .08, y + r * .42); c.stroke(); });
+    const ns = f ? nextSkillInfo(f) : null;
+    btn(L.skl, z.btn.skl != null, (x, y, r) => {
+      c.fillStyle = ns ? ns.c : '#ffffff'; c.beginPath();
+      for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * .22 : r * .5; c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+      c.closePath(); c.fill(); c.lineWidth = 2; c.strokeStyle = '#14122a'; c.stroke();
+      if (ns && ns.frac > 0) { c.globalAlpha = .9; c.lineWidth = 5; c.strokeStyle = ns.c; c.beginPath(); c.arc(x, y, r + 6, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - ns.frac)); c.stroke(); }
+    });
+    btn(L.jmp, z.btn.jmp != null, (x, y, r) => {
+      c.lineWidth = r * .16; c.beginPath(); c.moveTo(x - r * .4, y + r * .18); c.lineTo(x, y - r * .26); c.lineTo(x + r * .4, y + r * .18); c.stroke();
+      if (f && f.charging && f.charge > 0) { c.lineWidth = 5; c.strokeStyle = '#ffd34b'; c.beginPath(); c.arc(x, y, r + 6, -Math.PI / 2, -Math.PI / 2 + TAU * f.charge); c.stroke(); }
+    });
+    if (TouchUI.edit) { c.globalAlpha = .9; c.setLineDash([6, 6]); for (const k in L) ring(L[k].x, L[k].y, L[k].r * 1.4, 2, '#ffd34b'); c.setLineDash([]); }
+  }
+  c.globalAlpha = 1;
+  if (touchSplit) { c.strokeStyle = '#ffffff33'; c.lineWidth = 2; c.setLineDash([8, 8]); c.beginPath(); c.moveTo(innerWidth / 2, 60); c.lineTo(innerWidth / 2, innerHeight); c.stroke(); c.setLineDash([]); }
 }
 
 /* ===== Vorschaubilder ===== */

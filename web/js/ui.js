@@ -148,11 +148,18 @@ function showDaily() {
 }
 
 /* ---------- Einheitliches Match-Setup ---------- */
-const SCHEME_CYCLE = ['solo', 'kb1', 'kb2', 'kb3', 'kb4', 'pad1', 'pad2', 'pad3', 'pad4', 'touch'];
-const SCHEME_SHORT = { solo: 'Tastatur', kb1: 'WASD', kb2: 'Pfeile', kb3: 'IJKL', kb4: 'Num', pad1: 'Pad 1', pad2: 'Pad 2', pad3: 'Pad 3', pad4: 'Pad 4', touch: 'Touch' };
+const SCHEME_CYCLE = ['auto', 'kb1', 'kb2', 'kb3', 'kb4', 'pad1', 'pad2', 'pad3', 'pad4', 'touch'];
+const SCHEME_SHORT = { auto: 'Auto', touchL: 'Touch L', touchR: 'Touch R', solo: 'Tastatur', kb1: 'WASD', kb2: 'Pfeile', kb3: 'IJKL', kb4: 'Num', pad1: 'Pad 1', pad2: 'Pad 2', pad3: 'Pad 3', pad4: 'Pad 4', touch: 'Touch' };
 const TYPES = [['off', 0, 'Aus'], ['human', 0, 'Spieler'], ['cpu', 1, 'CPU leicht'], ['cpu', 2, 'CPU mittel'], ['cpu', 3, 'CPU schwer']];
 const SETUPS = {};
-function defScheme(i, humans) { return humans <= 1 ? (isTouch ? 'touch' : 'solo') : ['kb1', 'kb2', 'kb3', 'kb4'][i]; }
+/* Steuerung automatisch: 1 Spieler = alles gleichzeitig; mehrere = Tastatur aufteilen bzw. Touch-Hälften; Controller per Abfrage */
+function defScheme(i, humans) {
+  if (humans <= 1) return 'auto';
+  if (Devices.keyboard) return ['kb1', 'kb2', 'kb3', 'kb4'][i];
+  if (humans === 2 && isTouch) return ['touchL', 'touchR'][i];
+  return 'pad' + (i + 1);
+}
+let CUR_SETUP = null;
 function mkSlots(humans, total) {
   return [0, 1, 2, 3].map(i => ({ type: i < humans ? 'human' : (i < total ? 'cpu' : 'off'), ai: 2, scheme: defScheme(i, humans), team: i, profile: i, look: randomLook(i) }));
 }
@@ -170,7 +177,8 @@ function setupFor(cfg) {
   const s = SETUPS[key]; s.cfg = cfg; return s;
 }
 function showSetup(cfg) {
-  const S = setupFor(cfg), k = cfg.kind, mg = cfg.mini && MINIGAMES.find(m => m.id === cfg.mini);
+  const S = setupFor(cfg), k = cfg.kind, mg = cfg.mini && MINIGAMES.find(m => m.id === cfg.mini); CUR_SETUP = S;
+  autoSchemes(S);
   const isBoss = k === 'boss', isSurv = k === 'survival';
   const fixedWeapon = mg && (mg.id === 'metro' || mg.id === 'sumo');
   const re = () => showSetup(cfg);
@@ -198,7 +206,7 @@ function showSetup(cfg) {
     const cyc = d => { const pos = allowed.indexOf(ti < 0 ? allowed[0] : ti); const nt = TYPES[allowed[(pos + d + allowed.length) % allowed.length]]; s.type = nt[0]; if (nt[0] === 'cpu') s.ai = nt[1]; S.sel = i; if (S.teamMode === 'team' && S.preset) applyPreset(S, S.preset); re(); };
     return el('div', { class: 'slotctl' + (s.type === 'off' ? ' off' : '') },
       allowed.length > 1 ? el('div', { class: 'typesel' }, el('button', { onclick: () => cyc(-1), html: ICON('left', 18) }), el('span', {}, TYPES[ti < 0 ? 1 : ti][2]), el('button', { onclick: () => cyc(1), html: ICON('right', 18) })) : el('div', { class: 'typesel' }, el('span', {}, TYPES[ti < 0 ? 1 : ti][2])),
-      s.type === 'human' ? el('button', { class: 'schemebtn', title: SCHEMES[s.scheme].name, onclick: () => { s.scheme = SCHEME_CYCLE[(SCHEME_CYCLE.indexOf(s.scheme) + 1) % SCHEME_CYCLE.length]; re(); } }, icon(SCHEMES[s.scheme].type === 'pad' ? 'gamepad' : SCHEMES[s.scheme].type === 'touch' ? 'hand' : 'keyboard', 20), SCHEME_SHORT[s.scheme]) : null,
+      s.type === 'human' ? el('button', { class: 'schemebtn', title: SCHEMES[s.scheme].name, onclick: () => { s.scheme = SCHEME_CYCLE[(SCHEME_CYCLE.indexOf(s.scheme) + 1) % SCHEME_CYCLE.length]; s.manual = true; re(); } }, icon(SCHEMES[s.scheme].type === 'pad' ? 'gamepad' : SCHEMES[s.scheme].type === 'touch' ? 'hand' : SCHEMES[s.scheme].type === 'auto' ? 'bolt' : 'keyboard', 20), SCHEME_SHORT[s.scheme]) : null,
       S.teamMode === 'team' && s.type !== 'off' ? el('button', { class: 'teamdot', title: 'Team ' + TEAM_NAMES[s.team], style: `background:${TEAM_COLORS[s.team]}`, onclick: () => { s.team = (s.team + 1) % 4; S.preset = null; re(); } }) : null);
   }));
   stage.append(under);
@@ -222,6 +230,11 @@ function showSetup(cfg) {
   const bossBar = isBoss ? el('div', { class: 'bossbar' }, [0, 1, 2, 3, 4].map(i => el('span', { class: 'bdot' + (i < Save.data.boss.fight ? ' done' : i === Save.data.boss.fight ? ' cur' : ''), html: ICON(i === 4 ? 'crown' : i < Save.data.boss.fight ? 'check' : 'skull', 30) })), el('small', {}, 'Kampf ' + (Save.data.boss.fight + 1) + ' von 5')) : null;
   screen('setup', topBar(title, back), bossBar, teamRow, tabs, el('div', { class: 'stagewrap' }, leftCol, stage, rightCol), el('div', { class: 'gorow' }, bottom, go));
   startStage(cv, S, isBoss);
+}
+/* Schemata automatisch nachziehen, wenn sich die Zahl der Spieler ändert (eigene Wahl bleibt erhalten) */
+function autoSchemes(S) {
+  const hs = S.slots.filter(s => s.type === 'human');
+  hs.forEach((s, i) => { if (!s.manual || (hs.length > 1 && s.scheme === 'auto')) s.scheme = defScheme(i, hs.length); });
 }
 function applyPreset(S, p) {
   S.preset = p; const act = S.slots.filter(s => s.type !== 'off');
@@ -308,7 +321,7 @@ function startFromSetup(S) {
     : { type: 'cpu', ai: s.ai, team: s.team, look: s.look, weapon: s.look.weapon, idx: i }).filter(Boolean);
   if (S.teamMode === 'ffa') built.forEach((s, i) => s.team = i);
   const hs = built.filter(s => s.type === 'human');
-  if (hs.length > 1) hs.forEach(s => { if (s.scheme === 'solo') s.scheme = 'kb' + (s.idx + 1); });
+  if (hs.length > 1) hs.forEach((s, i) => { if (s.scheme === 'solo' || s.scheme === 'auto') s.scheme = defScheme(i, hs.length); });
   const used = {}; for (const s of hs) { if (used[s.scheme] && SCHEMES[s.scheme].type !== 'touch') return toast('Zwei Spieler nutzen dieselbe Steuerung – unter dem Stick umschalten', 'warn'); used[s.scheme] = 1; }
   if (hs.filter(s => SCHEMES[s.scheme].type === 'touch').length > 1) { const t = hs.filter(s => SCHEMES[s.scheme].type === 'touch'); t[0].scheme = 'touchL'; t[1].scheme = 'touchR'; touchSplit = true; } else touchSplit = false;
   if (k === 'boss') return startGame(new BossMode({ slot: built[0] }));
@@ -469,9 +482,48 @@ function showSettings() {
       NativeRender.available() ? toggle('Natives Rendering (Swift/Metal)', s.nativeRender !== false, v => set('nativeRender', v), 'bolt') : null,
       el('label', { class: 'fld' }, icon('volume', 26), el('span', {}, 'Lautstärke'), el('input', { type: 'range', min: 0, max: 1, step: .05, value: s.volume, oninput: e => { set('volume', +e.target.value); Sfx.play('click'); } })),
       el('button', { class: 'btn red', onclick: e => { if (!armed) { armed = true; e.currentTarget.lastChild.textContent = tr('Wirklich alles löschen? Nochmal tippen'); return; } Save.reset(); toast('Spielstand zurückgesetzt', 'trash'); showMain(); } }, icon('trash', 22), el('span', {}, 'Spielstand zurücksetzen'))),
+    remapCard(),
     el('div', { class: 'card wide' }, el('h3', {}, 'Steuerung'),
       el('table', { class: 'keys' }, Object.values(SCHEMES).map(v => el('tr', {}, el('td', {}, icon(v.type === 'pad' ? 'gamepad' : v.type === 'touch' ? 'hand' : 'keyboard', 24)), el('td', {}, v.name)))),
-      el('p', { class: 'sub' }, 'Hoch halten lädt den Sprungbalken – voll geladen wirst du automatisch hochgeschleudert (loslassen vorher bricht ab). Runter halten = Energieschild, hält 3 Treffer und wird dabei kleiner. Gamepad/Touch: Stick schnell schnippen = Spezialfähigkeit. Esc oder Pause-Knopf = Pause.'))));
+      el('p', { class: 'sub' }, 'Steuerung wird automatisch erkannt: Spielst du allein, funktionieren Tastatur, Controller und Touch gleichzeitig. Bei mehreren Spielern wird die Tastatur aufgeteilt; wer einen Controller benutzt, wird gefragt, welcher Spieler er ist.'), el('p', { class: 'sub' }, 'Springen: Hoch oder Sprung-Knopf halten – voll geladen springst du automatisch, früh loslassen ergibt einen kürzeren Sprung. In der Luft: runter = schneller fallen. Am Boden: runter = Energieschild (3 Treffer). Ein Skill-Druck wird kurz gemerkt, bis ein Skill bereit ist. Touch-Knöpfe lassen sich im Pausemenü verschieben.'))));
+}
+
+/* ---------- Tastenbelegung (Remapping) ---------- */
+let REMAP_TAB = 'solo';
+function remapCard() {
+  const tabs = [['solo', 'Allein'], ['kb1', 'Spieler 1'], ['kb2', 'Spieler 2'], ['kb3', 'Spieler 3'], ['kb4', 'Spieler 4'], ['pad', 'Controller']];
+  const isPad = REMAP_TAB === 'pad', pm = padMap();
+  const rows = (isPad ? PAD_ACTIONS : KB_ACTIONS).map(([a, label]) => {
+    const cur = isPad ? pm[a].map(i => PAD_NAMES[i] || ('Taste ' + i)) : SCHEMES[REMAP_TAB][a].map(keyLabel);
+    return el('div', { class: 'remaprow' }, el('span', { class: 'ra' }, label), el('span', { class: 'keys' }, cur.map(k => el('kbd', { html: k.replace(/</g, '&lt;') }))),
+      el('button', { class: 'btn small', onclick: () => captureKey(REMAP_TAB, a, label) }, icon('pencil', 16), el('span', {}, 'Ändern')));
+  });
+  return el('div', { class: 'card wide', id: 'remapcard' }, el('h3', {}, 'Tasten belegen'),
+    el('div', { class: 'dtabs' }, tabs.map(([k, n]) => el('button', { class: k === REMAP_TAB ? 'on' : '', onclick: () => { REMAP_TAB = k; refreshRemap(); } }, n))),
+    el('div', { class: 'remaplist' }, rows),
+    el('div', { class: 'row' }, el('span', { class: 'sub' }, isPad ? 'Gilt für alle Controller. Steuerkreuz links/rechts und Stick bewegen immer.' : 'Allein = Steuerung, wenn nur ein Spieler am Gerät spielt.'),
+      el('button', { class: 'btn sec small', onclick: () => { resetKeymap(REMAP_TAB); refreshRemap(); toast('Standardbelegung wiederhergestellt', 'reroll'); } }, icon('reroll', 16), el('span', {}, 'Standard'))));
+}
+function refreshRemap() { const c = $('#remapcard'); if (c) c.replaceWith(remapCard()); }
+function captureKey(id, action, label) {
+  const isPad = id === 'pad'; let raf = 0;
+  const done = () => { document.removeEventListener('keydown', onKey, true); cancelAnimationFrame(raf); closeModal(); refreshRemap(); };
+  const onKey = e => {
+    e.preventDefault(); e.stopPropagation();
+    if (e.code === 'Escape') return done();
+    if (isPad) return;
+    const clash = KB_ACTIONS.find(([a]) => a !== action && SCHEMES[id][a].includes(e.code));
+    setKey(id, action, e.code); done();
+    toast(tr(label) + ': ' + keyLabel(e.code) + (clash ? ' – ' + tr('auch belegt für') + ' ' + tr(clash[1]) : ''), clash ? 'warn' : 'check');
+  };
+  document.addEventListener('keydown', onKey, true);
+  if (isPad) {
+    const held = Pads.pressedButton();
+    const poll = () => { const b = Pads.pressedButton(); if (b >= 0 && b !== held) { setPadButton(action, b); done(); toast(tr(label) + ': ' + (PAD_NAMES[b] || b), 'check'); return; } raf = requestAnimationFrame(poll); };
+    raf = requestAnimationFrame(poll);
+  }
+  showModal({ title: label, icon: isPad ? 'gamepad' : 'keyboard', body: [el('p', {}, isPad ? 'Drücke jetzt die gewünschte Controller-Taste …' : 'Drücke jetzt die gewünschte Taste …'), el('p', { class: 'sub' }, 'Esc = abbrechen')],
+    buttons: [{ label: 'Abbrechen', cls: 'sec', fn: () => done() }], onClose: () => done() });
 }
 
 /* ---------- LAN & SuperLAN ---------- */
@@ -528,14 +580,14 @@ function showLAN(max) {
           if (!LS.code.trim()) return toast('Bitte den Raum-Code eingeben', 'warn');
           if (Net.isApp && !ip) return toast('Bitte die IP des Hosts eingeben', 'warn');
           if (Net.isApp) localStorage.setItem('sd_lan_ip', ip);
-          const players = LS.joinPlayers === 2 ? (isTouch ? [{ scheme: 'touchL', profile: 0 }, { scheme: 'touchR', profile: 1 }] : [{ scheme: 'kb1', profile: 0 }, { scheme: 'kb2', profile: 1 }]) : [{ scheme: isTouch ? 'touch' : 'solo', profile: 0 }];
+          const players = LS.joinPlayers === 2 ? [0, 1].map(i => ({ scheme: defScheme(i, 2), profile: i })) : [{ scheme: 'auto', profile: 0 }];
           Net.join(LS.code, render, Net.isApp ? ip : (ip === location.host ? '' : ip), players);
         } }, icon('right', 22), el('span', {}, 'Beitreten')))));
   };
   render();
 }
 function startLanMatch(max) {
-  const local = Array.from({ length: Net.hostLocal }, (_, i) => ({ type: 'human', scheme: Net.hostLocal === 1 ? (isTouch ? 'touch' : 'solo') : 'kb' + (i + 1), profile: i }));
+  const local = Array.from({ length: Net.hostLocal }, (_, i) => ({ type: 'human', scheme: defScheme(i, Net.hostLocal), profile: i }));
   const slots = [...local, ...Net.lanSlots()];
   for (let i = 0; i < LS.cpus && slots.length < max; i++) slots.push({ type: 'cpu', ai: 2, look: randomLook(i), weapon: 'random' });
   if (slots.length < 2) return toast('Noch keine Mitspieler verbunden', 'warn');
@@ -584,6 +636,7 @@ function togglePause() {
     buttons: [{ label: 'Weiter', cls: 'green', icon: 'play', fn: () => { G.pauseOpen = false; G.paused = false; } },
     { label: 'Neustart', icon: 'reroll', fn: () => { G.pauseOpen = false; startGame(new m.constructor(m.cfg)); } },
     m.cfg && m.cfg.fromEditor ? { label: 'Zum Editor', icon: 'map', fn: () => { G.pauseOpen = false; G.running = false; Editor.open(m.cfg.fromEditor); } } : null,
+    TouchUI.active().length ? { label: 'Steuerung verschieben', icon: 'move', fn: startTouchEdit } : null,
     { label: 'Hauptmenü', cls: 'sec', icon: 'home', fn: () => { G.pauseOpen = false; if (Net.role) Net.leave(); quitToMenu(); } }].filter(Boolean)
   });
 }
@@ -595,13 +648,80 @@ window.onGameKey = e => {
   togglePause();
 };
 
+/* ---------- Touch-Steuerung verschieben (aus dem Pausemenü) ---------- */
+function startTouchEdit() {
+  TouchUI.edit = true; G.paused = true; G.pauseOpen = false; closeModal();
+  const bar = el('div', { id: 'touchedit' }, el('span', {}, 'Ziehe Joystick und Knöpfe an die gewünschte Stelle'),
+    el('button', { class: 'btn sec small', onclick: () => { TouchUI.resetLayout(); } }, icon('reroll', 18), el('span', {}, 'Zurücksetzen')),
+    el('button', { class: 'btn gold small', onclick: () => { TouchUI.edit = false; Save.save(); bar.remove(); togglePause(); } }, icon('check', 18), el('span', {}, 'Fertig')));
+  document.body.append(bar);
+}
+
+/* ---------- Controller-Zuordnung: „Welcher Spieler bist du?“ ---------- */
+const PadPrompt = {
+  open: null, sel: 0, nav: 0,
+  /** lokale Spieler im aktuellen Zusammenhang (Spiel, Match-Setup, LAN-Mitspieler) */
+  players() {
+    if (G.client && Net.ctrls && Net.ctrls.length > 1) return Net.ctrls.map((c, k) => ({ name: Save.data.profiles[k].name, color: Save.data.profiles[k].color, get: () => c.scheme, set: sc => { c.scheme = sc; } }));
+    if (G.running && G.mode && !G.mode.demo && !G.client) {
+      const fs = G.fighters.filter(f => f.ctrl);
+      return fs.map(f => ({ name: f.name, color: f.color, get: () => f.ctrl.scheme, set: sc => { f.ctrl.scheme = sc; const cs = G.mode.cfg && G.mode.cfg.slots && G.mode.cfg.slots.find(x => x.idx === f.slot.idx && x.type === 'human'); if (cs) cs.scheme = sc; } }));
+    }
+    const S = CUR_SETUP;
+    if (S && scr().classList.contains('setup') && !scr().classList.contains('hidden')) return S.slots.filter(x => x.type === 'human').map(x => { const l = lookOf(x); return { name: l.name, color: l.color, get: () => x.scheme, set: sc => { x.scheme = sc; x.manual = true; showSetup(S.cfg); } }; });
+    return [];
+  },
+  check() {
+    if (this.open != null) return this.tick();
+    if (Editor.active) return;
+    for (const i of Pads.activity()) {
+      if (Pads.assigned[i]) continue;
+      const ps = this.players(); if (ps.length < 2) continue;    // allein: Controller funktioniert automatisch
+      if (ps.some(p => p.get() === 'pad' + (i + 1))) { Pads.assigned[i] = true; continue; }
+      this.show(i, ps); break;
+    }
+  },
+  show(i, ps) {
+    this.open = i; this.sel = 0; this.ps = ps; this.wasPaused = G.paused; if (G.running) G.paused = true;
+    this.render();
+  },
+  render() {
+    const i = this.open;
+    showModal({ title: tr('Controller {0} erkannt').replace('{0}', i + 1), icon: 'gamepad', noClose: true,
+      body: [el('p', {}, 'Welcher Spieler bist du?'), el('div', { class: 'padpick' }, this.ps.map((p, k) => el('button', { class: 'padp' + (k === this.sel ? ' hl' : ''), style: `--pc:${p.color}`, onclick: () => this.assign(k) }, el('i', {}), el('span', {}, p.name)))),
+        el('p', { class: 'sub' }, 'Am Controller: links/rechts wählen, A bestätigen, B abbrechen')],
+      buttons: [{ label: 'Nicht zuweisen', cls: 'sec', fn: () => this.close(true) }] });
+  },
+  tick() {
+    const gp = Pads.get(this.open); if (!gp) return this.close(false);
+    const b = k => !!(gp.buttons[k] && gp.buttons[k].pressed), ax = gp.axes[0] || 0;
+    const dir = (b(15) || ax > .6) ? 1 : (b(14) || ax < -.6) ? -1 : 0;
+    if (dir && dir !== this.nav) { this.sel = (this.sel + dir + this.ps.length) % this.ps.length; this.render(); }
+    this.nav = dir;
+    if (b(0) && !this.aHeld) this.aHeld = 'down';
+    else if (!b(0) && this.aHeld === 'down') { this.aHeld = null; return this.assign(this.sel); }
+    if (b(1)) return this.close(true);
+  },
+  assign(k) {
+    const i = this.open, sc = 'pad' + (i + 1), p = this.ps[k];
+    for (const o of this.ps) if (o !== p && o.get() === sc) o.set('auto');
+    p.set(sc); Pads.assigned[i] = true; toast(tr('Controller {0} → {1}').replace('{0}', i + 1).replace('{1}', p.name), 'gamepad');
+    this.close(false);
+  },
+  close(skip) {
+    if (skip && this.open != null) Pads.assigned[this.open] = 'skip';
+    this.open = null; this.aHeld = null; closeModal(); if (G.running && !this.wasPaused) G.paused = false;
+  }
+};
+
 /* ---------- Hauptschleife ---------- */
 const STEP = 1 / 60; let lastT = performance.now(), acc = 0;
 function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(.1, (now - lastT) / 1000); lastT = now;
   const pb = $('#pausebtn'), inGame = G.running && G.mode && !G.mode.demo && !Editor.active;
-  if (pb) pb.style.display = inGame ? 'flex' : 'none';
+  if (pb) pb.style.display = inGame && !TouchUI.edit ? 'flex' : 'none';
+  PadPrompt.check();
   try {
     if (Editor.active) { G.time += dt; updateBlocks(dt); Editor.render(); return; }
     if (!G.running) return;
@@ -616,7 +736,7 @@ function loop(now) {
   } catch (err) { console.error(err); }
 }
 function init() {
-  Save.load(); initRender();
+  Save.load(); applyKeymap(); initRender();
   document.body.append(el('button', { id: 'pausebtn', title: 'Pause', onclick: () => { if (G.client) { Net.leave(); quitToMenu(); } else togglePause(); }, html: ICON('pause', 30) }));
   showMain(); requestAnimationFrame(loop);
   setTimeout(() => { if (dailyState().claimable && !(G.running && G.mode && !G.mode.demo) && ov().classList.contains('hidden')) showDaily(); }, 500);

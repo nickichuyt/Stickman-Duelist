@@ -270,6 +270,18 @@ input[type=range] { accent-color: var(--yellow); }
 .langh { margin: 12px 0 6px; font-size: 16px; }
 body.cjk { --font: 'Noto Sans CJK SC', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK TC', 'Arial Black', sans-serif; }
 
+/* Touch-Verschiebemodus, Controller-Abfrage, Tastenbelegung */
+#touchedit { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 8; display: flex; gap: 8px; align-items: center; background: #14122ae6; border: 3px solid #fff; border-radius: 14px; padding: 6px 10px; font-size: 13px; }
+.padpick { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 8px 0; }
+.padp { display: flex; align-items: center; gap: 8px; background: #2c2f5e; border: 3px solid var(--ol); border-radius: 14px; padding: 8px 14px; color: #fff; font-family: var(--font); font-size: 15px; cursor: pointer; }
+.padp i { width: 18px; height: 18px; border-radius: 50%; background: var(--pc); border: 2px solid #fff; }
+.padp.hl { background: linear-gradient(#ffe27a, #f2b10f); color: var(--ol); transform: scale(1.06); }
+.remaplist { display: flex; flex-direction: column; gap: 5px; margin: 6px 0; }
+.remaprow { display: flex; align-items: center; gap: 10px; background: #14122acc; border-radius: 12px; padding: 4px 6px 4px 12px; }
+.remaprow .ra { flex: 1; font-size: 14px; }
+.remaprow .keys { display: flex; gap: 4px; flex-wrap: wrap; }
+kbd { background: #fff; color: var(--ol); border-radius: 7px; padding: 2px 8px; font-family: var(--font); font-size: 13px; box-shadow: 0 2px 0 var(--ol); min-width: 22px; text-align: center; }
+
 /* Toasts & Pause */
 #toasts { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 40; display: flex; flex-direction: column; gap: 6px; pointer-events: none; align-items: center; }
 .toast { display: flex; align-items: center; gap: 8px; background: linear-gradient(#2f3466, #1f2247); border: 3px solid #fff; padding: 7px 16px 7px 8px; border-radius: 16px; font-size: 15px; animation: tin .25s; box-shadow: 0 4px 0 var(--ol); }

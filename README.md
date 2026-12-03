@@ -4,13 +4,17 @@ Ragdoll-Stickman-Duelle im Browser – lokal 1–4 Spieler, CPU-Gegner, LAN (Bet
 
 ## Download
 Fertige Apps unter **Releases**: Linux (.AppImage/.deb), Windows (Setup/portable .exe), Android (.apk, unsigniert), iOS (.ipa, unsigniert). Alles läuft offline.
-Neues Release bauen: Tag `pre-*` oder `v*` pushen (GitHub Actions, `.github/workflows/release.yml`).
+Neues Release bauen: Workflow „Release“ manuell starten (GitHub Actions, `.github/workflows/release.yml`).
 
 ## Starten (Quellcode)
 - **Offline:** `web/index.html` im Browser öffnen (alles außer LAN funktioniert).
 - **Mit LAN:** `./start.sh` (oder `python3 server.py`) → http://localhost:8765. Andere Geräte im WLAN öffnen `http://<IP>:8765` → LAN → Raum-Code eingeben.
 
 ## Steuerung
+Die Steuerung wird **automatisch erkannt**: Tastatur, Controller und Touch funktionieren ohne Einstellung.
+Greift bei mehreren Spielern jemand zu einem Controller, fragt das Spiel, welcher Spieler das ist (nicht im Solo-Spiel und nicht bei einem einzelnen Spieler im LAN).
+Alle Tasten und Controller-Knöpfe lassen sich unter **Einstellungen → Tastenbelegung** neu belegen.
+
 | Spieler | Bewegen | Angriff | Skill |
 |---|---|---|---|
 | Solo | WASD / Pfeile | F / J / Leertaste | G / K |
@@ -18,10 +22,13 @@ Neues Release bauen: Tag `pre-*` oder `v*` pushen (GitHub Actions, `.github/work
 | P2 | Pfeile | . | - |
 | P3 | IJKL | O | P |
 | P4 | Num 8/4/5/6 | Num 7 | Num 9 |
-| Gamepad / Touch | Stick | X / automatisch | Stick schnippen (Flick) oder B/Y |
+| Controller | Stick | X / RT | B / Y / LT (oder Stick schnippen) |
+| Touch | Joystick | Angriffsknopf | Skillknopf |
 
-Hoch halten lädt den Sprungbalken – erst **voll geladen** wird man automatisch hochgeschleudert (vorher loslassen = kein Sprung).
-Runter halten = Energieschild: hält **3 Treffer**, wird dabei kleiner und zerbricht beim dritten (lange Abklingzeit).
+Touch-Knöpfe haben die Farbe des eigenen Stickmans und lassen sich in der **Pause** frei verschieben.
+Hoch halten lädt den Sprung – voll geladen wird man hochgeschleudert. Früh loslassen in der Luft = niedrigerer Sprung,
+Richtung in der Luft lenkt, runter in der Luft = schneller fallen. Ein Skill-Druck kurz vor Ende der Abklingzeit wird vorgemerkt.
+Runter halten am Boden = Energieschild: hält **3 Treffer** (lange Abklingzeit).
 HP erscheint nur über dem Kopf, wenn jemand getroffen wird. Esc oder Pause-Knopf = Pause.
 
 ## LAN & SuperLAN

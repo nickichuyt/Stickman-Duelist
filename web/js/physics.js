@@ -84,7 +84,10 @@ function updParts(dt) {
 const BONES = [[0, 1], [1, 2], [1, 3], [3, 4], [1, 5], [5, 6], [2, 7], [7, 8], [2, 9], [9, 10]];
 const BLEN = [18, 28, 14, 14, 14, 14, 19, 19, 19, 19];
 let FID = 0;
-const JUMP_CHARGE_T = .45;   // Sekunden bis der Sprungbalken voll ist
+const JUMP_CHARGE_T = .32;   // Sekunden bis der Sprungbalken voll ist (am Boden)
+const AIR_CHARGE_T = .2;     // … für den Doppelsprung in der Luft
+/* Gelenk-Steifigkeit (Feder) je Punkt: Kopf, Brust, Hüfte, Ellbogen, Hand, Ellbogen, Hand, Knie, Fuß, Knie, Fuß */
+const JOINT_K = [.34, .62, .72, .5, .44, .5, .44, .55, .62, .55, .62];
 const SHIELD_CD = 10;         // Abklingzeit nach zerbrochenem Schild
 class Fighter {
   constructor(o) {
@@ -97,7 +100,7 @@ class Fighter {
     this.cd = [0, 0]; this.skCd = [{}, {}]; this.skIdx = [0, 0]; this.skWi = 0;
     this.st = {}; this.swing = [null, null];
     this.x = o.x; this.y = o.y; this.vx = 0; this.vy = 0; this.dir = o.x < (G.map ? G.map.w / 2 : 800) ? 1 : -1;
-    this.aim = this.dir > 0 ? 0 : Math.PI; this.wAng = [this.aim, this.aim];
+    this.aim = this.dir > 0 ? 0 : Math.PI; this.wAng = [this.aim, this.aim]; this.face = this.dir; this.land = 0; this.accX = 0; this.sklBuf = 0; this.jumpCut = false;
     this.alive = true; this.onGround = false; this.ground = null; this.coyote = 0; this.airJumps = 1; this.charging = false; this.charge = 0;
     this.shieldHits = 3; this.shieldE = 100; this.shRegen = 0; this.hpShowT = 0; this.shielding = false; this.crouch = false; this.shieldCD = 0; this.bubble = o.bubble || 0;
     this.hitCd = 0; this.portalCd = 0; this.spikeCd = 0; this.lastHit = null; this.lastHitT = -99; this.kills = 0;
@@ -111,36 +114,47 @@ class Fighter {
   get s() { return this.baseScale * (this.st.shrink > 0 ? .6 : 1) * (this.st.grow > 0 ? 1.45 : 1) * (G.rules.giant ? 1.35 : 1); }
   box() { const s = this.s; return { l: this.x - 12 * s, r: this.x + 12 * s, t: this.y - 56 * s, b: this.y + 36 * s }; }
   pose() {
-    const s = this.s, d = this.dir, x = this.x, y = this.y, P = this.pts;
-    const cr = (this.shielding || this.crouch) ? 9 : (this.charging ? 6 * this.charge : 0);
-    const air = !this.onGround && !G.rules.zeroG;
-    const ph = this.runPh, mv = Math.min(1, Math.abs(this.vx) / 250);
+    const s = this.s, d = this.face == null ? this.dir : this.face, ds = this.dir, x = this.x, y = this.y, P = this.pts;
+    const land = this.land || 0, air = !this.onGround && !G.rules.zeroG;
+    const cr = ((this.shielding || this.crouch) ? 9 : (this.charging ? 11 * this.charge : 0)) + land * 13;
+    const ph = this.runPh, mv = Math.min(1, Math.abs(this.vx) / 260);
+    // Oberkörper lehnt sich in Bewegung und Beschleunigung, Kopf wippt beim Laufen
+    const lean = clamp(this.vx / 330, -1, 1) * (air ? 3 : 6) + clamp(this.accX || 0, -1, 1) * 4;
+    const bob = air ? 0 : -Math.abs(Math.sin(ph)) * 2.2 * mv;
     const T = (i, tx, ty) => { P[i].tx = x + tx * s; P[i].ty = y + ty * s; };
-    T(2, 0, cr); T(1, d * 2, -28 + cr); T(0, d * 3, -46 + cr);
-    if (air) { T(7, d * 8, 12); T(8, d * 2, 30); T(9, -d * 4, 16); T(10, -d * 10, 32); }
-    else {
-      const a = Math.sin(ph) * mv, b = Math.sin(ph + Math.PI) * mv;
-      T(7, a * 10 + d * 3, 18 + cr * .4); T(8, a * 18, 36 - Math.max(0, Math.cos(ph)) * mv * 8);
-      T(9, b * 10 + d * 3, 18 + cr * .4); T(10, b * 18, 36 - Math.max(0, Math.cos(ph + Math.PI)) * mv * 8);
+    T(2, lean * .2, cr + bob); T(1, d * 2 + lean * .8, -28 + cr * .85 + bob); T(0, d * 3 + lean * 1.15, -46 + cr * .8 + bob);
+    if (air) {
+      const up = clamp(-this.vy / 900, -1, 1);
+      if (up > 0) { T(7, d * 8, 10 - up * 4); T(8, d * 2, 26 - up * 6); T(9, -d * 3, 14 - up * 3); T(10, -d * 9, 28 - up * 5); }   // steigen: Beine anziehen
+      else { const f = -up; T(7, d * 5, 17); T(8, d * 4 + f * 3, 34); T(9, -d * 4, 18); T(10, -d * 7, 34 - f * 2); }                  // fallen: Beine strecken
+    } else {
+      const a = Math.sin(ph) * mv, b = Math.sin(ph + Math.PI) * mv, kneeF = d * (3 + cr * .25);
+      T(7, a * 11 + kneeF, 18 + cr * .45); T(8, a * 19, 36 - Math.max(0, Math.cos(ph)) * mv * 9);
+      T(9, b * 11 + kneeF, 18 + cr * .45); T(10, b * 19, 36 - Math.max(0, Math.cos(ph + Math.PI)) * mv * 9);
     }
-    const shx = d * 2, shy = -24 + cr;
+    const shx = d * 2 + lean * .8, shy = -24 + cr * .85 + bob;
     const arm = (ie, ih, ang, ext) => {
       const ex = Math.cos(ang), ey = Math.sin(ang);
-      T(ih, shx + ex * 26 * ext, shy + ey * 26 * ext); T(ie, shx + ex * 13 * ext - ey * 3 * d, shy + ey * 13 * ext + ex * 3 * d);
+      T(ih, shx + ex * 26 * ext, shy + ey * 26 * ext); T(ie, shx + ex * 13 * ext - ey * 3 * ds, shy + ey * 13 * ext + ex * 3 * ds);
     };
     // Waffenarm je nach Händigkeit (Rechtshänder: vorderer Arm 5/6, Linkshänder: 3/4)
     const A = this.lefty ? [3, 4] : [5, 6], Bk = this.lefty ? [5, 6] : [3, 4];
     const sw0 = this.swing[0]; arm(A[0], A[1], this.wAng[0], sw0 && sw0.ext != null ? .7 + sw0.ext * .35 : 1);
     if (this.weapons[1]) arm(Bk[0], Bk[1], this.wAng[1], 1);
-    else arm(Bk[0], Bk[1], (d > 0 ? Math.PI * .65 : Math.PI * .35) + Math.sin(ph) * .4 * mv, .9);
+    else {
+      // freier Arm: pendelt gegen die Beine, beim Fallen nach oben (Balance)
+      const fallUp = air && this.vy > 200 ? -.9 * Math.min(1, (this.vy - 200) / 900) * ds : 0;
+      arm(Bk[0], Bk[1], (ds > 0 ? Math.PI * .65 : Math.PI * .35) + Math.sin(ph) * .55 * mv * ds + fallUp, .9);
+    }
   }
   updRag(dt) {
     const P = this.pts;
     if (this.alive) {
-      this.pose(); const k = this.st.freeze > 0 ? .9 : G.P.stiff;
-      for (const p of P) {
-        const vx = (p.x - p.px) * .75, vy = (p.y - p.py) * .75; p.px = p.x; p.py = p.y;
-        p.x += vx; p.y += vy; p.x += (p.tx - p.x) * k; p.y += (p.ty - p.y) * k;
+      this.pose(); const kk = this.st.freeze > 0 ? 2 : G.P.stiff / .45;
+      for (let i = 0; i < P.length; i++) {
+        const p = P[i], k = Math.min(.92, JOINT_K[i] * kk);
+        const vx = (p.x - p.px) * .72, vy = (p.y - p.py) * .72; p.px = p.x; p.py = p.y;
+        p.x += vx + (p.tx - p.x) * k; p.y += vy + (p.ty - p.y) * k;
       }
     } else {
       const g = (G.rules.zeroG ? 0 : G.P.grav) * dt * dt;
@@ -175,7 +189,7 @@ class Fighter {
     if (R.shield) {
       this.crouch = false;
       if (this.shieldCD > 0) { this.shieldCD -= dt; if (this.shieldCD <= 0) { this.shieldCD = 0; this.shieldHits = 3; } }
-      this.shielding = wantDown && this.shieldHits > 0 && this.shieldCD <= 0;
+      this.shielding = wantDown && (this.onGround || this.shielding) && this.shieldHits > 0 && this.shieldCD <= 0;
       // angeschlagenes Schild erholt sich langsam (1 Treffer alle 6 s, nicht während es gehalten wird)
       if (!this.shielding && this.shieldCD <= 0 && this.shieldHits < 3) { this.shRegen += dt; if (this.shRegen > 6) { this.shRegen = 0; this.shieldHits++; } }
       this.shieldE = this.shieldCD > 0 ? 0 : this.shieldHits / 3 * 100;
@@ -190,30 +204,40 @@ class Fighter {
       const tx = disabled ? 0 : inp.x * spd, ty = disabled ? 0 : inp.y * spd, a = (hitstun ? 150 : 900) * dt;
       this.vx = approach(this.vx, tx, a); this.vy = approach(this.vy, ty, a);
     } else {
-      const tx = disabled ? 0 : inp.x * spd;
-      let a = this.onGround ? (ice ? 450 : 2600) : 1300; if (hitstun) a = 250; if (disabled) a = this.onGround ? (ice ? 100 : 1500) : 0;
-      this.vx = approach(this.vx, tx, a * dt);
+      const tx = disabled ? 0 : inp.x * spd * (this.onGround ? 1 : .95);
+      const braking = Math.abs(tx) < Math.abs(this.vx) || Math.sign(tx) !== Math.sign(this.vx);
+      let a = this.onGround ? (ice ? 450 : braking ? 3400 : 3000) : 1900; if (hitstun) a = 250; if (disabled) a = this.onGround ? (ice ? 100 : 1500) : 0;
+      const vx0 = this.vx; this.vx = approach(this.vx, tx, a * dt);
+      this.accX = lerp(this.accX, (this.vx - vx0) / dt / 3000, .2);
       // Sprung: Halten lädt den Balken; erst voll geladen wird man automatisch hochgeschleudert.
       // Loslassen vor dem Vollladen bricht ab (kein Sprung). Danach muss erst losgelassen werden.
       if (!disabled && inp.y < -.5 && !inp.flick && !this.chargeLock) {
         if (!this.charging) { this.charging = true; this.charge = 0; }
-        this.charge = Math.min(1, this.charge + dt / JUMP_CHARGE_T);
+        this.charge = Math.min(1, this.charge + dt / ((this.onGround || this.coyote > 0) ? JUMP_CHARGE_T : AIR_CHARGE_T));
         if (this.charge >= 1 && (this.onGround || this.coyote > 0 || this.airJumps > 0)) { this.jump(1); this.charging = false; this.charge = 0; this.chargeLock = true; }
       } else if (inp.y >= -.5 || disabled) { this.charging = false; this.charge = 0; this.chargeLock = false; }
-      this.vy += P.grav * (st.float > 0 ? .22 : 1) * (this.slam ? 1.8 : 1) * dt; if (this.vy > 1600) this.vy = 1600;
+      // steuerbarer Sprung: früh loslassen = kürzer; in der Luft runter = schneller fallen
+      if (this.jumpCut && inp.y > -.5 && this.vy < -150) { this.vy *= .5; this.jumpCut = false; }
+      if (this.vy >= 0) this.jumpCut = false;
+      const fastFall = !this.onGround && !disabled && inp.y > .55;
+      this.vy += P.grav * (st.float > 0 ? .22 : 1) * (this.slam ? 1.8 : 1) * (fastFall ? 1.7 : 1) * dt;
+      if (this.vy > (fastFall ? 1900 : 1600)) this.vy = fastFall ? 1900 : 1600;
       if (st.float > 0 && this.vy > 120) this.vy = 120;
     }
     if (inp.flick) this.charging = false;
     if (st.dash > 0) this.updDash(dt);
     if (!disabled && !this.shielding && !(G.mode && G.mode.noAttack)) {
       if (inp.atk) { this.attack(0); if (this.weapons[1]) this.attack(1); }
-      if (inp.skl) this.skill();
+      if (inp.skl) this.sklBuf = .35;
     }
+    if (this.sklBuf > 0) { this.sklBuf -= dt; if (!disabled && !this.shielding && !(G.mode && G.mode.noAttack) && this.skill()) this.sklBuf = 0; }
     for (let i = 0; i < 2; i++) this.updSwing(i, dt);
     if (this.multi) { this.multi.t -= dt; if (this.multi.t <= 0) { doAoe(this, this.multi.a, this.multi.M, this.multi.c); if (--this.multi.n <= 0) this.multi = null; else this.multi.t = .15; } }
     if (this.slam) { this.slam.t += dt; if (this.onGround && this.slam.t > .1) { doSlam(this, this.slam.a, this.slam.M); this.slam = null; } else if (this.slam.t > 2.5) this.slam = null; }
     this.move(dt);
     if (this.onGround) this.runPh += dt * Math.abs(this.vx) * .045;
+    this.face += (this.dir - this.face) * Math.min(1, dt * 14);
+    if (this.land > 0) this.land = Math.max(0, this.land - dt * 3.5);
     this.updRag(dt);
     this.hazards(dt);
   }
@@ -237,10 +261,10 @@ class Fighter {
   jump(c) {
     const P = G.P;
     if (this.onGround || this.coyote > 0) {
-      this.vy = -990 * P.jump; this.onGround = false; this.coyote = 0; Sfx.play('jump');
+      this.vy = -990 * P.jump; this.vx += (this.input.x || 0) * 140; this.onGround = false; this.coyote = 0; this.jumpCut = true; Sfx.play('jump');
       burst(this.x, this.y + 36 * this.s, '#ddd', 5, 120, 4, .3, 200);
     } else if (this.airJumps > 0) {
-      this.airJumps--; this.vy = -760 * P.jump; Sfx.play('jump'); ringFx(this.x, this.y + 30 * this.s, 22, '#fff', .25);
+      this.airJumps--; this.vy = -760 * P.jump; this.vx += (this.input.x || 0) * 100; this.jumpCut = true; Sfx.play('jump'); ringFx(this.x, this.y + 30 * this.s, 22, '#fff', .25);
     }
   }
   move(dt) {
@@ -248,9 +272,13 @@ class Fighter {
     if (g && g.t === 'move' && this.onGround && !g.dead) { this.x += g.dx; this.y += g.dy; }
     if (g && (g.t === 'falling') && this.onGround) { this.y += g.dyF || 0; }
     const sp = Math.max(Math.abs(this.vx), Math.abs(this.vy)) * dt, n = Math.max(1, Math.ceil(sp / 10)), sdt = dt / n;
+    const wasGround = this.onGround, vyIn = this.vy;
     this.onGround = false; this.ground = null;
     for (let k = 0; k < n; k++) { this.x += this.vx * sdt; this.collide(true); this.y += this.vy * sdt; this.collide(false); }
-    if (this.onGround) { this.coyote = .1; this.airJumps = this.mods.airJ; } else this.coyote -= dt;
+    if (this.onGround) {
+      this.coyote = .12; this.airJumps = this.mods.airJ;
+      if (!wasGround && vyIn > 350) { this.land = Math.min(1, (vyIn - 350) / 1000); if (vyIn > 700) burst(this.x, this.y + 36 * this.s, '#ddd', 6, 140, 4, .3, 300); }
+    } else this.coyote -= dt;
   }
   collide(horiz) {
     const s = this.s, hw = 12 * s, top = 56 * s, bot = 36 * s;
@@ -349,12 +377,13 @@ class Fighter {
     const w = this.weapons[wi], sks = w.skills; if (!sks.length) return;
     let idx = -1;
     for (let k = 0; k < sks.length; k++) { const j = (this.skIdx[wi] + k) % sks.length; if ((this.skCd[wi][j] || 0) <= 0) { idx = j; break; } }
-    if (idx < 0) return;
+    if (idx < 0) return false;
     const sk = sks[idx];
     this.skCd[wi][idx] = sk.cd * this.mods.cd * (G.rules.turbo ? .75 : 1) * (this.isBoss ? 1.4 : 1);
     this.skIdx[wi] = idx + 1;
     doSkill(this, sk, wi); Sfx.play('skill');
     fxText(this.x, this.y - 80 * this.s, sk.name, sk.c, 17);
+    return true;
   }
 }
 function pointCollide(p) {

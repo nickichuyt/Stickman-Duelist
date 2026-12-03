@@ -179,7 +179,7 @@ const Editor = {
   test() {
     if (!this.fixSpawns()) return;
     const m = JSON.parse(JSON.stringify(this.map)); this.close(true);
-    startGame(new BattleMode({ slots: [{ type: 'human', scheme: isTouch ? 'touch' : 'solo', team: 0, profile: 0 }, { type: 'cpu', team: 1, weapon: 'random', ai: 2 }], map: m, rules: defRules('normal'), rounds: 1, physics: Save.data.settings.physics, fromEditor: m }));
+    startGame(new BattleMode({ slots: [{ type: 'human', scheme: 'auto', team: 0, profile: 0 }, { type: 'cpu', team: 1, weapon: 'random', ai: 2 }], map: m, rules: defRules('normal'), rounds: 1, physics: Save.data.settings.physics, fromEditor: m }));
   },
   close(silent) {
     if (!silent && this.dirty) return this.confirmLeave(() => { this.dirty = false; this.close(); });

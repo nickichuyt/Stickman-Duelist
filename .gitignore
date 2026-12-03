@@ -6,3 +6,4 @@ src-tauri/target/
 src-tauri/gen/
 dist-out/
 tests/.venv/
+tests/shots/

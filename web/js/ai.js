@@ -60,7 +60,7 @@ function aiThink(f, dt) {
     }
     inp.x = mx;
     f.aiCool = (f.aiCool || 0) - dt;
-    if (f.aiWantJump > 0 && (f.onGround || f.airJumps > 0) && !f.aiJumping && f.aiCool <= 0) { f.aiJumping = JUMP_CHARGE_T + .08; }
+    if (f.aiWantJump > 0 && (f.onGround || f.airJumps > 0) && !f.aiJumping && f.aiCool <= 0) { f.aiJumping = JUMP_CHARGE_T + .35; }
     f.aiWantJump = 0;
     if (f.aiJumping > 0) { inp.y = -1; f.aiJumping -= dt; if (f.aiJumping <= 0) { f.aiJumping = 0; f.aiCool = .12; } }
   }

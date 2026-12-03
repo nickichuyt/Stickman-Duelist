@@ -37,7 +37,7 @@ const Net = {
   join(code, cb, ip, players) {
     this.leave(); this.role = 'client'; this.onUpdate = cb; this.myId = null; this.lobby = null;
     ip = (ip || '').trim(); this.server = ip ? (ip.includes(':') ? ip : ip + ':8765') : location.host;
-    players = (players && players.length ? players : [{ scheme: isTouch ? 'touch' : 'solo', profile: 0 }]).slice(0, 2);
+    players = (players && players.length ? players : [{ scheme: 'auto', profile: 0 }]).slice(0, 2);
     if (players.length === 2 && players.every(p => SCHEMES[p.scheme].type === 'touch')) { players[0].scheme = 'touchL'; players[1].scheme = 'touchR'; }
     touchSplit = players.some(p => p.scheme === 'touchL' || p.scheme === 'touchR');
     this.ctrls = players.map(p => new Controller(p.scheme)); this.kc = [0, 0];

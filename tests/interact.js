@@ -7,7 +7,7 @@ const { chromium } = require('playwright-core');
   const p = await mk();
   // Regeln direkt in der Simulation prüfen
   const r = await p.evaluate(() => {
-    startGame(new BattleMode({ slots: [{ type: 'human', scheme: 'solo', team: 0, profile: 0, weapon: 'sword' }, { type: 'cpu', team: 1, look: randomLook(1), weapon: 'bow', ai: 0 }], map: HAND_MAPS[0], rules: makeRules({}, 'normal'), rounds: 3 }));
+    startGame(new BattleMode({ slots: [{ type: 'human', scheme: 'auto', team: 0, profile: 0, weapon: 'sword' }, { type: 'cpu', team: 1, look: randomLook(1), weapon: 'bow', ai: 0 }], map: HAND_MAPS[0], rules: makeRules({}, 'normal'), rounds: 3 }));
     const [f, e] = G.fighters; e.ai = 0; reviveF(f, [700, 600]); reviveF(e, [900, 600]); G.mode.countdown = 0;
     const step = n => { for (let i = 0; i < n; i++) stepGame(1 / 60); };
     step(60); const y0 = f.y, out = {};
@@ -23,7 +23,7 @@ const { chromium } = require('playwright-core');
     Keys.KeyS = false; step(5); hurt(f, 10, 100, 0, e); out.hpShow = f.hpShowT > 0;
     return out;
   });
-  ok('Kurzes Antippen springt nicht', !r.tapJumped, r); ok('Voll geladen springt automatisch', r.fullJumped && r.jumpFrame >= 20 && r.jumpFrame <= 35, { frame: r.jumpFrame });
+  ok('Kurzes Antippen springt nicht', !r.tapJumped, r); ok('Voll geladen springt automatisch', r.fullJumped && r.jumpFrame >= 14 && r.jumpFrame <= 26, { frame: r.jumpFrame });
   ok('Schild an', r.shieldOn); ok('Schild 3 -> 2 -> 1 -> zerstört', r.afterHit1 === 2 && r.afterHit2 === 1 && r.afterHit3 === 0 && r.broken, r);
   ok('Schild blockt Schaden', r.hpUnchanged); ok('HP über dem Kopf nach Treffer', r.hpShow);
   // Echte Tastatur über die Oberfläche

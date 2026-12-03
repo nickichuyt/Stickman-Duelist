@@ -116,74 +116,7 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { Keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in Keys) Keys[k] = false; });
 
-const SCHEMES = {
-  solo: { type: 'kb', name: 'Tastatur Solo: WASD/Pfeile · F/J Angriff · G/K Skill', up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], atk: ['KeyF', 'KeyJ', 'Space'], skl: ['KeyG', 'KeyK'] },
-  kb1: { type: 'kb', name: 'Tastatur 1: WASD · F Angriff · G Skill', up: ['KeyW'], down: ['KeyS'], left: ['KeyA'], right: ['KeyD'], atk: ['KeyF'], skl: ['KeyG'] },
-  kb2: { type: 'kb', name: 'Tastatur 2: Pfeile · . Angriff · - Skill', up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'], atk: ['Period'], skl: ['Slash'] },
-  kb3: { type: 'kb', name: 'Tastatur 3: IJKL · O Angriff · P Skill', up: ['KeyI'], down: ['KeyK'], left: ['KeyJ'], right: ['KeyL'], atk: ['KeyO'], skl: ['KeyP'] },
-  kb4: { type: 'kb', name: 'Tastatur 4: Num 8/4/5/6 · Num7 Angriff · Num9 Skill', up: ['Numpad8'], down: ['Numpad5'], left: ['Numpad4'], right: ['Numpad6'], atk: ['Numpad7'], skl: ['Numpad9'] },
-  pad1: { type: 'pad', index: 0, name: 'Gamepad 1 (Stick, Flick = Skill)' },
-  pad2: { type: 'pad', index: 1, name: 'Gamepad 2 (Stick, Flick = Skill)' },
-  pad3: { type: 'pad', index: 2, name: 'Gamepad 3 (Stick, Flick = Skill)' },
-  pad4: { type: 'pad', index: 3, name: 'Gamepad 4 (Stick, Flick = Skill)' },
-  touch: { type: 'touch', zone: 'all', name: 'Touch: Ein-Joystick (Flick = Skill)' },
-  touchL: { type: 'touch', zone: 'L', name: 'Touch links (2 Spieler am Handy)' },
-  touchR: { type: 'touch', zone: 'R', name: 'Touch rechts (2 Spieler am Handy)' }
-};
-const isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
-const mkJoy = () => ({ active: false, id: null, ox: 0, oy: 0, x: 0, y: 0 });
-const TJS = { all: mkJoy(), L: mkJoy(), R: mkJoy() };
-const TJ = TJS.all;
-let touchSplit = false;   // true, wenn zwei Spieler je eine Bildschirmhälfte nutzen
-function initTouch(cv) {
-  cv.addEventListener('touchstart', e => {
-    if (!G.running) return;
-    for (const t of e.changedTouches) {
-      const z = touchSplit ? (t.clientX < innerWidth / 2 ? TJS.L : TJS.R) : TJS.all;
-      if (z.id === null) { z.id = t.identifier; z.ox = t.clientX; z.oy = t.clientY; z.active = true; z.x = z.y = 0; }
-    }
-    e.preventDefault();
-  }, { passive: false });
-  cv.addEventListener('touchmove', e => {
-    for (const t of e.changedTouches) for (const z of Object.values(TJS)) if (t.identifier === z.id) {
-      let dx = (t.clientX - z.ox) / 60, dy = (t.clientY - z.oy) / 60; const m = Math.hypot(dx, dy);
-      if (m > 1) { dx /= m; dy /= m; } z.x = dx; z.y = dy;
-    }
-    e.preventDefault();
-  }, { passive: false });
-  const end = e => { for (const t of e.changedTouches) for (const z of Object.values(TJS)) if (t.identifier === z.id) { z.id = null; z.active = false; z.x = z.y = 0; } };
-  cv.addEventListener('touchend', end); cv.addEventListener('touchcancel', end);
-}
-const anyKey = arr => arr.some(k => Keys[k]);
-class Controller {
-  constructor(scheme) { this.scheme = scheme; this.pushT = -1; this.maxDir = { x: 0, y: 0 }; this.prevSkl = false; }
-  poll(now) {
-    const s = SCHEMES[this.scheme] || SCHEMES.kb1; let x = 0, y = 0, atk = false, skl = false;
-    if (s.type === 'kb') {
-      x = (anyKey(s.right) ? 1 : 0) - (anyKey(s.left) ? 1 : 0);
-      y = (anyKey(s.down) ? 1 : 0) - (anyKey(s.up) ? 1 : 0);
-      atk = anyKey(s.atk); skl = anyKey(s.skl);
-    } else if (s.type === 'pad') {
-      const gp = navigator.getGamepads ? navigator.getGamepads()[s.index] : null;
-      if (gp) {
-        x = gp.axes[0] || 0; y = gp.axes[1] || 0;
-        if (Math.abs(x) < .22) x = 0; if (Math.abs(y) < .22) y = 0;
-        const b = i => gp.buttons[i] && gp.buttons[i].pressed;
-        if (b(14)) x = -1; if (b(15)) x = 1; if (b(12) || b(0)) y = -1; if (b(13) || b(4) || b(5)) y = 1;
-        atk = b(2) || b(7); skl = b(1) || b(3) || b(6);
-      }
-    } else if (s.type === 'touch') {
-      const z = TJS[s.zone || 'all']; x = z.x; y = z.y; atk = z.active && Math.hypot(x, y) > .45;
-    }
-    const m = Math.min(1, Math.hypot(x, y)); let flick = null;
-    if (s.type !== 'kb') { // Flick: schnelles Ausschlagen + Loslassen
-      if (m > .6) { if (this.pushT < 0) this.pushT = now; this.maxDir = { x, y }; }
-      else if (m < .3 && this.pushT >= 0) { if (now - this.pushT < .2) flick = { ...this.maxDir }; this.pushT = -1; }
-    }
-    const sp = skl && !this.prevSkl; this.prevSkl = skl;
-    return { x, y, atk, skl: sp || !!flick, flick };
-  }
-}
+/* Steuerungsschemata, Controller, Touch: siehe input.js */
 
 /* ===== Sound (synthetisch, keine Dateien nötig) ===== */
 const Sfx = {

@@ -324,7 +324,7 @@ class MetroMode {
     this.done = true; G.paused = true;
     const rest = G.fighters.filter(f => !this.order.includes(f)).sort((a, b) => b.x - a.x), all = [...this.order, ...rest];
     const won = all[0].human; const rw = G.fighters.some(f => f.human) ? miniReward(won) : null;
-    showResults({ title: all[0].name + ' gewinnt das Rennen!', sub: all.map((f, i) => (i + 1) + '. ' + f.name).join('   '), rw, again: () => startGame(new MetroMode(this.cfg)), againLabel: 'Neues Rennen' });
+    showResults({ title: all[0].name + ' gewinnt das Rennen!', sub: all.map((f, i) => (i + 1) + '. ' + f.name).join(' · '), rw, again: () => startGame(new MetroMode(this.cfg)), againLabel: 'Neues Rennen' });
   }
   aiGoal(f) { return { x: f.x + 600, y: f.y, exact: true }; }
   aiExtra(f, mx) {
