@@ -6,6 +6,7 @@
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #0f1024; color: #fff; font-family: var(--font); font-weight: 900; user-select: none; -webkit-user-select: none; }
+html.native, html.native body { background: transparent !important; }
 #game { position: fixed; inset: 0; display: block; touch-action: none; }
 #screen { position: fixed; inset: 0; overflow: auto; z-index: 3; padding: 14px 18px 24px; background: linear-gradient(180deg, rgba(14, 12, 40, .55), rgba(14, 12, 40, .78)); }
 #screen.hidden, #overlay.hidden { display: none !important; }

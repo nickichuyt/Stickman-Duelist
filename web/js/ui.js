@@ -462,6 +462,7 @@ function showSettings() {
       el('p', { class: 'sub' }, 'Die Retro-Profile halten ältere Physik- und Balancing-Stände spielbar.')),
     el('div', { class: 'card' }, el('h3', {}, 'Spiel'),
       toggle('Waffen-Upgrades im Kampf', s.upgrades, v => set('upgrades', v), 'star'), toggle('Schadenszahlen', s.dmgNums, v => set('dmgNums', v), 'info'),
+      NativeRender.available() ? toggle('Natives Rendering (Swift/Metal)', s.nativeRender !== false, v => set('nativeRender', v), 'bolt') : null,
       el('label', { class: 'fld' }, icon('volume', 26), el('span', {}, 'Lautstärke'), el('input', { type: 'range', min: 0, max: 1, step: .05, value: s.volume, oninput: e => { set('volume', +e.target.value); Sfx.play('click'); } })),
       el('button', { class: 'btn red', onclick: e => { if (!armed) { armed = true; e.currentTarget.lastChild.textContent = tr('Wirklich alles löschen? Nochmal tippen'); return; } Save.reset(); toast('Spielstand zurückgesetzt', 'trash'); showMain(); } }, icon('trash', 22), el('span', {}, 'Spielstand zurücksetzen'))),
     el('div', { class: 'card wide' }, el('h3', {}, 'Steuerung'),

@@ -1,0 +1,77 @@
+name: iOS-Simulator-Test
+
+# Baut die App für den iOS-Simulator, startet sie auf einem iPad und macht Screenshots + Log (Artefakt "ios-sim").
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Branch oder Tag'
+        required: true
+        default: 'main'
+
+jobs:
+  sim:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - name: Code holen (Repo nutzt SHA-256)
+        shell: bash
+        run: git clone --depth 1 --branch "${{ github.event.inputs.ref }}" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: x86_64-apple-ios }
+      - run: npm ci
+      - name: iOS-Projekt erzeugen
+        run: npx tauri ios init --ci
+      - name: Natives Rendering (Swift/Metal) einbinden
+        run: |
+          SRC=$(dirname "$(find src-tauri/gen/apple/Sources -name main.mm | head -1)")
+          echo "Quellordner: $SRC"
+          cp src-tauri/ios-native/SDNative.swift "$SRC/"
+          python3 - "$SRC/main.mm" <<'EOF'
+          import sys
+          p = sys.argv[1]; s = open(p).read()
+          if 'SDNative' not in s:
+              s = '#import <Foundation/Foundation.h>\n' + s
+              s = s.replace('ffi::start_app();', 'Class sd = NSClassFromString(@"SDNative");\n\tif (sd) { [sd performSelector:NSSelectorFromString(@"install")]; }\n\tffi::start_app();', 1)
+          open(p, 'w').write(s)
+          EOF
+          cat "$SRC/main.mm"
+          grep -q SDNative "$SRC/main.mm"
+          command -v xcodegen || brew install xcodegen
+          cd src-tauri/gen/apple && xcodegen generate --spec project.yml
+          grep -c "SDNative.swift" *.xcodeproj/project.pbxproj
+          grep -m1 "SWIFT_VERSION" *.xcodeproj/project.pbxproj || true
+      - name: Rust-Bibliothek für den Simulator
+        run: |
+          export IPHONEOS_DEPLOYMENT_TARGET=14.0
+          cargo build --manifest-path src-tauri/Cargo.toml --target x86_64-apple-ios --release --lib --features tauri/custom-protocol
+          for c in release Release debug Debug; do
+            mkdir -p "src-tauri/gen/apple/Externals/x86_64/$c"
+            cp src-tauri/target/x86_64-apple-ios/release/libstickman_duelist_lib.a "src-tauri/gen/apple/Externals/x86_64/$c/libapp.a"
+          done
+          PBX=$(ls src-tauri/gen/apple/*.xcodeproj/project.pbxproj)
+          perl -0pi -e 's/(shellScript = ")((?:[^"\\]|\\.)*xcode-script(?:[^"\\]|\\.)*)(";)/${1}exit 0${3}/g' "$PBX"
+      - name: Für den Simulator bauen
+        run: |
+          cd src-tauri/gen/apple
+          PROJ=$(ls -d *.xcodeproj | head -1)
+          SCHEME=$(xcodebuild -list -project "$PROJ" | awk '/Schemes:/{f=1;next} f&&NF{print $1; exit}')
+          xcodebuild -project "$PROJ" -scheme "$SCHEME" -configuration release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build ARCHS=x86_64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO build | tail -30
+      - name: Auf iPad-Simulator starten und Screenshots machen
+        run: |
+          mkdir -p out
+          APP=$(find src-tauri/gen/apple/build/Build/Products -name '*.app' -type d | head -1); echo "App: $APP"
+          DEV=$(xcrun simctl list devices available | grep -m1 -E "iPad (Pro|Air)" | grep -oE "[0-9A-F]{8}-([0-9A-F]{4}-){3}[0-9A-F]{12}")
+          echo "Gerät: $DEV"; xcrun simctl boot "$DEV" || true; xcrun simctl bootstatus "$DEV" -b
+          xcrun simctl install "$DEV" "$APP"
+          xcrun simctl launch "$DEV" net.nickishost.stickmanduelist
+          sleep 25; xcrun simctl io "$DEV" screenshot out/ipad-1.png
+          sleep 10; xcrun simctl io "$DEV" screenshot out/ipad-2.png
+          xcrun simctl spawn "$DEV" log show --last 3m --style compact --predicate 'eventMessage CONTAINS "SDNative" OR eventMessage CONTAINS "Failed to request"' > out/log.txt || true
+          cat out/log.txt | tail -20
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: ios-sim, path: out/* }

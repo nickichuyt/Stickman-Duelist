@@ -27,7 +27,9 @@ function camera() {
   if (G.shake > 0) { R.ox += rand(-G.shake, G.shake) * R.sc; R.oy += rand(-G.shake, G.shake) * R.sc; }
 }
 function render() {
-  const c = R.ctx; if (!G.map) return;
+  if (!G.map) return R.ctx;
+  // iOS/iPadOS: Spielbild nativ (Swift/Metal) zeichnen lassen – sonst wie gewohnt auf die Canvas
+  const c = NativeRender.begin(R.ctx, R.dpr) || R.ctx;
   camera();
   c.setTransform(1, 0, 0, 1, 0, 0);
   const th = G.theme || THEMES.sky;
@@ -64,6 +66,8 @@ function render() {
   c.globalAlpha = 1;
   c.setTransform(R.dpr, 0, 0, R.dpr, 0, 0);
   drawHUD(c);
+  if (!R.keepOpen) NativeRender.end();
+  return c;
 }
 /* #abc → #aabbcc, damit Alpha-Anhänge (+ 'aa') gültige Farben ergeben */
 function hex6(c) { return /^#[0-9a-fA-F]{3}$/.test(c) ? '#' + c[1] + c[1] + c[2] + c[2] + c[3] + c[3] : c; }

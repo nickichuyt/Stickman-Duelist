@@ -378,6 +378,7 @@ const I18N_ROWS = [
 ["Kills", "Kills", "Убийства", "Bajas", "击杀"], ["Ziel", "Goal", "Цель", "Meta", "目标"], ["Übrig", "Left", "Осталось", "Quedan", "剩余"], ["Solo", "Solo", "Соло", "Solo", "单人"],
 ["WASD/Pfeile", "WASD/arrows", "WASD/стрелки", "WASD/flechas", "WASD/方向键"], ["CPU {0}", "CPU {0}", "CPU {0}", "CPU {0}", "电脑 {0}"],
 ["Game Over", "Game over", "Игра окончена", "Fin del juego", "游戏结束"], ["BOSS!", "BOSS!", "БОСС!", "¡JEFE!", "首领！"],
+["Natives Rendering (Swift/Metal)", "Native rendering (Swift/Metal)", "Нативный рендеринг (Swift/Metal)", "Renderizado nativo (Swift/Metal)", "原生渲染（Swift/Metal）"],
 // Sprachen (Namen bleiben in Eigensprache)
 ["Deutsch", "Deutsch", "Deutsch", "Deutsch", "Deutsch"], ["English", "English", "English", "English", "English"], ["Русский", "Русский", "Русский", "Русский", "Русский"], ["Español", "Español", "Español", "Español", "Español"], ["中文", "中文", "中文", "中文", "中文"],
 ];

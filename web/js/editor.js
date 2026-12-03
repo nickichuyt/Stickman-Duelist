@@ -187,8 +187,8 @@ const Editor = {
     if (!silent) showMain();
   },
   render() {
-    render();
-    const c = R.ctx; c.setTransform(R.sc, 0, 0, R.sc, R.ox, R.oy);
+    R.keepOpen = true; const c = render(); R.keepOpen = false;
+    c.setTransform(R.sc, 0, 0, R.sc, R.ox, R.oy);
     c.strokeStyle = '#ffffff55'; c.lineWidth = 1 / this.cam.z;
     for (let x = -400; x <= 2000; x += 20) { c.globalAlpha = x % 100 === 0 ? .9 : .35; c.beginPath(); c.moveTo(x, -400); c.lineTo(x, 1300); c.stroke(); }
     for (let y = -400; y <= 1300; y += 20) { c.globalAlpha = y % 100 === 0 ? .9 : .35; c.beginPath(); c.moveTo(-400, y); c.lineTo(2000, y); c.stroke(); }
@@ -202,5 +202,6 @@ const Editor = {
     }
     if (this.drag && this.drag.x0 != null) { const d = this.drag; c.fillStyle = '#ffd34b55'; c.strokeStyle = '#c98a0b'; c.lineWidth = 3; c.fillRect(Math.min(d.x0, d.x1), Math.min(d.y0, d.y1), Math.abs(d.x1 - d.x0), Math.abs(d.y1 - d.y0)); c.strokeRect(Math.min(d.x0, d.x1), Math.min(d.y0, d.y1), Math.abs(d.x1 - d.x0), Math.abs(d.y1 - d.y0)); }
     if (this.mode === 'draw') { c.fillStyle = '#14122a'; c.beginPath(); c.arc(Math.round(this.mouse.x / 20) * 20, Math.round(this.mouse.y / 20) * 20, 4, 0, TAU); c.fill(); }
+    NativeRender.end();
   }
 };
