@@ -1,15 +1,15 @@
 name: iOS (.ipa nachbauen)
 
-# Baut nur die unsignierte .ipa und lädt sie in ein bestehendes Release hoch.
+# Baut nur die unsignierte .ipa aus dem Code des angegebenen Tags und lädt sie in dessen Release hoch.
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release-Tag'
+        description: 'Release-Tag (Code dieses Tags wird gebaut)'
         required: true
-        default: 'pre-1.0.0'
+        default: 'alpha-1.1'
       runner:
-        description: 'macOS-Runner (macos-latest, macos-15, macos-14, macos-15-intel)'
+        description: 'macOS-Runner (macos-15-intel ist meist sofort frei)'
         required: true
         default: 'macos-15-intel'
 
@@ -26,7 +26,7 @@ jobs:
     steps:
       - name: Code holen (Repo nutzt SHA-256, daher git clone statt actions/checkout)
         shell: bash
-        run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
+        run: git clone --depth 1 --branch "$TAG" "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - uses: dtolnay/rust-toolchain@stable
@@ -65,7 +65,8 @@ jobs:
       - name: Rust-Bibliothek für iOS vorbauen
         run: |
           export IPHONEOS_DEPLOYMENT_TARGET=14.0
-          cargo build --manifest-path src-tauri/Cargo.toml --target aarch64-apple-ios --release --lib
+          # custom-protocol = Release-Build: eingebaute Dateien laden statt Entwicklungsserver
+          cargo build --manifest-path src-tauri/Cargo.toml --target aarch64-apple-ios --release --lib --features tauri/custom-protocol
           for c in release Release; do
             mkdir -p "src-tauri/gen/apple/Externals/arm64/$c"
             cp src-tauri/target/aarch64-apple-ios/release/libstickman_duelist_lib.a "src-tauri/gen/apple/Externals/arm64/$c/libapp.a"

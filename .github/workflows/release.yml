@@ -178,7 +178,8 @@ jobs:
       - name: Rust-Bibliothek für iOS vorbauen
         run: |
           export IPHONEOS_DEPLOYMENT_TARGET=14.0
-          cargo build --manifest-path src-tauri/Cargo.toml --target aarch64-apple-ios --release --lib
+          # custom-protocol = Release-Build: eingebaute Dateien laden statt Entwicklungsserver
+          cargo build --manifest-path src-tauri/Cargo.toml --target aarch64-apple-ios --release --lib --features tauri/custom-protocol
           for c in release Release; do
             mkdir -p "src-tauri/gen/apple/Externals/arm64/$c"
             cp src-tauri/target/aarch64-apple-ios/release/libstickman_duelist_lib.a "src-tauri/gen/apple/Externals/arm64/$c/libapp.a"
