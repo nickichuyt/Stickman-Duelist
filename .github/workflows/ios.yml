@@ -11,7 +11,7 @@ on:
       runner:
         description: 'macOS-Runner (macos-latest, macos-15, macos-14, macos-15-intel)'
         required: true
-        default: 'macos-latest'
+        default: 'macos-15-intel'
 
 permissions:
   contents: write
@@ -21,7 +21,7 @@ env:
 
 jobs:
   ios:
-    runs-on: ${{ github.event.inputs.runner || 'macos-latest' }}
+    runs-on: ${{ github.event.inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 60
     steps:
       - name: Code holen (Repo nutzt SHA-256, daher git clone statt actions/checkout)
@@ -48,6 +48,20 @@ jobs:
           /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" "$P" || true
           /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true" "$P" || true
           /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" "$P" || true
+      - name: App-Logo in AppIcon.appiconset übernehmen
+        run: |
+          SET=$(find src-tauri/gen/apple -type d -name 'AppIcon.appiconset' | head -1)
+          echo "Icon-Set: $SET"
+          cp src-tauri/icons/ios/*.png "$SET/"
+          # jede in Contents.json genannte Datei muss existieren
+          python3 - "$SET" <<'EOF'
+          import json, os, sys
+          d = sys.argv[1]; c = json.load(open(os.path.join(d, 'Contents.json')))
+          names = [i['filename'] for i in c['images'] if 'filename' in i]
+          missing = [n for n in names if not os.path.exists(os.path.join(d, n))]
+          print(len(names), 'Einträge in Contents.json, fehlend:', missing)
+          sys.exit(1 if missing or not names else 0)
+          EOF
       - name: Rust-Bibliothek für iOS vorbauen
         run: |
           export IPHONEOS_DEPLOYMENT_TARGET=14.0
@@ -76,6 +90,12 @@ jobs:
           echo "App: $APP"
           mkdir -p Payload out && cp -R "$APP" Payload/
           zip -qry "out/Stickman-Duelist_${TAG}_ios-unsigned.ipa" Payload
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Pillow für Icon-Prüfung
+        run: pip install pillow
+      - name: Logo prüfen (IPA)
+        run: python tools/verify_icons.py src-tauri/app-icon.png out/*.ipa
       - name: In Release hochladen
         env:
           GH_TOKEN: ${{ github.token }}

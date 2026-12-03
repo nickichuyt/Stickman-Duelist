@@ -1,16 +1,23 @@
 name: Release
 
 # Baut Linux (.AppImage/.deb), Windows (.exe), Android (.apk, unsigniert) und iOS (.ipa, unsigniert)
-# und veröffentlicht alles als Pre-Release. Start: Tag "pre-*" pushen oder manuell unter "Actions".
+# und veröffentlicht alles als Pre-Release. Start: Actions → Release → Run workflow.
+# Jedes Paket wird vor dem Hochladen auf das richtige App-Logo geprüft (tools/verify_icons.py).
 on:
-  push:
-    tags: ['pre-*', 'v*']
   workflow_dispatch:
     inputs:
       tag:
         description: 'Release-Tag'
         required: true
         default: 'pre-1.0.0'
+      ios_runner:
+        description: 'macOS-Runner für iOS (macos-15-intel ist meist sofort frei)'
+        required: true
+        default: 'macos-15-intel'
+      publish:
+        description: 'Als Release veröffentlichen? (nein = nur bauen und prüfen)'
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -34,11 +41,17 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libfuse2
       - run: npm ci
       - run: npx tauri build --bundles appimage,deb
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Pillow für Icon-Prüfung
+        run: pip install pillow
       - name: Dateien einsammeln
         run: |
           mkdir out
           cp src-tauri/target/release/bundle/appimage/*.AppImage "out/Stickman-Duelist_${TAG}_x86_64.AppImage"
           cp src-tauri/target/release/bundle/deb/*.deb "out/Stickman-Duelist_${TAG}_amd64.deb"
+      - name: Logo prüfen (DEB + AppImage)
+        run: python tools/verify_icons.py src-tauri/app-icon.png out/*.deb out/*.AppImage
       - uses: actions/upload-artifact@v4
         with: { name: linux, path: out/* }
 
@@ -86,20 +99,39 @@ jobs:
           grep -q usesCleartextTraffic "$M" || sed -i 's|<application|<application android:usesCleartextTraffic="true"|' "$M"
           sed -i 's|usesCleartextTraffic"\] = "false"|usesCleartextTraffic"] = "true"|' src-tauri/gen/android/app/build.gradle.kts
           grep -q 'ACCESS_WIFI_STATE' "$M" || sed -i 's|<application|<uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />\n    <application|' "$M"
+      - name: App-Logo in alle mipmap-Ordner übernehmen
+        run: |
+          RES=src-tauri/gen/android/app/src/main/res
+          rm -f $RES/mipmap-*/ic_launcher*.png $RES/mipmap-*/ic_launcher*.webp $RES/mipmap-anydpi-v26/ic_launcher*.xml $RES/drawable*/ic_launcher*
+          cp -r src-tauri/icons/android/. "$RES/"
+          M=src-tauri/gen/android/app/src/main/AndroidManifest.xml
+          grep -q 'android:icon=' "$M" || sed -i 's|<application|<application android:icon="@mipmap/ic_launcher"|' "$M"
+          grep -q 'android:roundIcon=' "$M" || sed -i 's|<application|<application android:roundIcon="@mipmap/ic_launcher_round"|' "$M"
+          find "$RES" -name 'ic_launcher*' | sort
+          grep -nE 'android:(icon|roundIcon)' "$M"
       - name: APK bauen (unsigniert)
         run: |
           export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
           npx tauri android build --apk
+          npx tauri android build --apk --debug
       - name: Dateien einsammeln
         run: |
           mkdir out
           find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' -print
           cp "$(find src-tauri/gen/android/app/build/outputs/apk -name '*universal*release*.apk' | head -1)" "out/Stickman-Duelist_${TAG}_android-universal-unsigned.apk"
+          cp "$(find src-tauri/gen/android/app/build/outputs/apk -name '*universal*debug*.apk' | head -1)" "out/Stickman-Duelist_${TAG}_android-universal-debug.apk"
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Pillow für Icon-Prüfung
+        run: pip install pillow
+      - name: Logo prüfen (APK release + debug)
+        run: python tools/verify_icons.py src-tauri/app-icon.png out/*.apk
       - uses: actions/upload-artifact@v4
         with: { name: android, path: out/* }
 
   ios:
-    runs-on: macos-latest
+    runs-on: ${{ github.event.inputs.ios_runner || 'macos-15-intel' }}
+    timeout-minutes: 60
     steps:
       - name: Code holen (Repo nutzt SHA-256, daher git clone statt actions/checkout)
         shell: bash
@@ -125,6 +157,20 @@ jobs:
           /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" "$P" || true
           /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true" "$P" || true
           /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" "$P" || true
+      - name: App-Logo in AppIcon.appiconset übernehmen
+        run: |
+          SET=$(find src-tauri/gen/apple -type d -name 'AppIcon.appiconset' | head -1)
+          echo "Icon-Set: $SET"
+          cp src-tauri/icons/ios/*.png "$SET/"
+          # jede in Contents.json genannte Datei muss existieren
+          python3 - "$SET" <<'EOF'
+          import json, os, sys
+          d = sys.argv[1]; c = json.load(open(os.path.join(d, 'Contents.json')))
+          names = [i['filename'] for i in c['images'] if 'filename' in i]
+          missing = [n for n in names if not os.path.exists(os.path.join(d, n))]
+          print(len(names), 'Einträge in Contents.json, fehlend:', missing)
+          sys.exit(1 if missing or not names else 0)
+          EOF
       - name: Rust-Bibliothek für iOS vorbauen
         run: |
           export IPHONEOS_DEPLOYMENT_TARGET=14.0
@@ -153,12 +199,18 @@ jobs:
           echo "App: $APP"
           mkdir -p Payload out && cp -R "$APP" Payload/
           zip -qry "out/Stickman-Duelist_${TAG}_ios-unsigned.ipa" Payload
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Pillow für Icon-Prüfung
+        run: pip install pillow
+      - name: Logo prüfen (IPA)
+        run: python tools/verify_icons.py src-tauri/app-icon.png out/*.ipa
       - uses: actions/upload-artifact@v4
         with: { name: ios, path: out/* }
 
   release:
     needs: [linux, windows, android, ios]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && inputs.publish }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -179,7 +231,9 @@ jobs:
           | `*_amd64.deb` | Debian / Ubuntu / Mint |
           | `*_x64-setup.exe` | Windows-Installer |
           | `*_x64-portable.exe` | Windows ohne Installation (WebView2 nötig, bei Windows 10/11 vorhanden) |
-          | `*_android-universal-unsigned.apk` | Android – **unsigniert**, vor der Installation selbst signieren |
+          | `*_android-universal-signed.apk` | Android – signiert, direkt installierbar (wird nachgereicht) |
+          | `*_android-universal-unsigned.apk` | Android – **unsigniert**, zum Selbstsignieren |
+          | `*_android-universal-debug.apk` | Android – Debug-Build (Debug-Signatur, zum Testen) |
           | `*_ios-unsigned.ipa` | iOS – **unsigniert**, vor der Installation selbst signieren |
 
           LAN: Ein Gerät hostet (LAN → Spiel hosten), die anderen treten mit IP + Raum-Code bei (Port 8765, selbes WLAN).

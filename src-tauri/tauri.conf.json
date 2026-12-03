@@ -3,18 +3,50 @@
   "productName": "Stickman Duelist",
   "version": "1.0.0",
   "identifier": "net.nickishost.stickmanduelist",
-  "build": { "frontendDist": "../web" },
+  "build": {
+    "frontendDist": "../web"
+  },
   "app": {
     "withGlobalTauri": true,
-    "windows": [{ "label": "main", "title": "Stickman Duelist", "width": 1280, "height": 760, "minWidth": 800, "minHeight": 480, "resizable": true }],
-    "security": { "csp": null }
+    "windows": [
+      {
+        "label": "main",
+        "title": "Stickman Duelist",
+        "width": 1280,
+        "height": 760,
+        "minWidth": 800,
+        "minHeight": 480,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
   },
   "bundle": {
     "active": true,
-    "targets": ["appimage", "deb"],
+    "targets": [
+      "appimage",
+      "deb"
+    ],
     "category": "ActionGame",
     "shortDescription": "Ragdoll-Stickman-Duelle",
     "longDescription": "Ragdoll-Stickman-Duelle mit 67 Waffen, 46 Arenen, CPU-Gegnern, Minispielen, Map-Editor und LAN.",
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
+    "icon": [
+      "icons/32x32.png",
+      "icons/64x64.png",
+      "icons/128x128.png",
+      "icons/256x256.png",
+      "icons/512x512.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "linux": {
+      "deb": {
+        "files": {
+          "/usr/share/pixmaps/stickman-duelist.png": "icons/256x256.png"
+        }
+      }
+    }
   }
 }
