@@ -14,6 +14,10 @@ on:
         description: 'macOS-Runner für iOS (macos-15-intel ist meist sofort frei)'
         required: true
         default: 'macos-15-intel'
+      name:
+        description: 'Release-Titel (leer = „Stickman Duelist <Tag>“)'
+        required: false
+        default: ''
       publish:
         description: 'Als Release veröffentlichen? (nein = nur bauen und prüfen)'
         type: boolean
@@ -223,7 +227,8 @@ jobs:
           cat > notes.md <<'EOF'
           ## Stickman Duelist – Vorabversion
 
-          Ragdoll-Stickman-Duelle · 67 Waffen · 46 Arenen · 1–4 Spieler · CPU · Minispiele · Map-Editor · LAN. Läuft komplett offline.
+          Ragdoll-Stickman-Duelle · 67 Waffen · 46 Arenen · 1–4 Spieler lokal · SuperLAN bis 16 Spieler · CPU · Minispiele · Map-Editor. Läuft komplett offline.
+          Sprachen: Deutsch, English, Русский, Español, 中文 (Auswahl im Namens-Dialog oder in den Einstellungen).
 
           | Datei | Plattform |
           |---|---|
@@ -239,4 +244,5 @@ jobs:
           LAN: Ein Gerät hostet (LAN → Spiel hosten), die anderen treten mit IP + Raum-Code bei (Port 8765, selbes WLAN).
           EOF
           gh release delete "$TAG" -R "$GITHUB_REPOSITORY" -y 2>/dev/null || true
-          gh release create "$TAG" -R "$GITHUB_REPOSITORY" --prerelease --title "Stickman Duelist $TAG" --notes-file notes.md dist/*
+          TITLE="${{ github.event.inputs.name }}"; [ -z "$TITLE" ] && TITLE="Stickman Duelist $TAG"
+          gh release create "$TAG" -R "$GITHUB_REPOSITORY" --prerelease --title "$TITLE" --notes-file notes.md dist/*

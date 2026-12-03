@@ -65,6 +65,8 @@ function render() {
   c.setTransform(R.dpr, 0, 0, R.dpr, 0, 0);
   drawHUD(c);
 }
+/* #abc → #aabbcc, damit Alpha-Anhänge (+ 'aa') gültige Farben ergeben */
+function hex6(c) { return /^#[0-9a-fA-F]{3}$/.test(c) ? '#' + c[1] + c[1] + c[2] + c[2] + c[3] + c[3] : c; }
 const W2S = (x, y) => [(x * R.sc + R.ox) / R.dpr, (y * R.sc + R.oy) / R.dpr];
 
 function drawDeco(c, th) {
@@ -210,7 +212,7 @@ function drawFighter(c, f) {
   if (f.alive) for (let i = 0; i < 2; i++) drawWeapon(c, f, i);
   if (f.alive && f.shielding) {
     const hits = f.shieldHits == null ? 3 : f.shieldHits;
-    const sc = f.shieldFlash > 0 ? '#ffffff' : (master ? f.weapons[0].color : (hits >= 3 ? '#7fd8ff' : hits === 2 ? '#ffd34b' : '#ff6b6b')), r = (26 + hits * 8) * s;
+    const sc = hex6(f.shieldFlash > 0 ? '#ffffff' : (master ? f.weapons[0].color : (hits >= 3 ? '#7fd8ff' : hits === 2 ? '#ffd34b' : '#ff6b6b'))), r = (26 + hits * 8) * s;
     const g = c.createRadialGradient(P[1].x, P[1].y, r * .3, P[1].x, P[1].y, r); g.addColorStop(0, sc + '00'); g.addColorStop(1, sc + 'aa');
     c.fillStyle = g; c.beginPath(); c.arc(P[1].x, P[1].y + 4 * s, r, 0, TAU); c.fill();
     c.strokeStyle = sc; c.lineWidth = 2; c.beginPath(); c.arc(P[1].x, P[1].y + 4 * s, r, 0, TAU); c.stroke();
@@ -228,7 +230,7 @@ function drawFighter(c, f) {
 function drawOverhead(c, f) {
   const P = f.pts, s = f.s; let ty = P[0].y - 24 * s - (f.hat !== 'none' ? 12 * s : 0);
   c.save(); c.textAlign = 'center';
-  const showHp = (f.hpShowT || 0) > 0;
+  const showHp = (f.hpShowT || 0) > 0 && !(G.mode && G.mode.demo);
   if (showHp) {
     const a = Math.min(1, f.hpShowT * 2); c.globalAlpha = a;
     const w = f.isBoss ? 96 : 54, h = 9, x = f.x - w / 2, y = ty - 10;
@@ -322,7 +324,7 @@ function drawLook(c, look, col, L, s) {
     case 'snowball': circ(8 * S, 0, 8 * S, col); break;
     case 'bolt': poly(col, 0, -3 * S, 14 * S, -8 * S, 10 * S, -1 * S, 24 * S, -4 * S, 6 * S, 8 * S, 9 * S, 1 * S); break;
     case 'fan': c.fillStyle = col; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, 22 * S, -.9, .9); c.closePath(); c.fill(); c.strokeStyle = '#0004'; lw(1); for (let a = -.9; a <= .9; a += .3) { c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.cos(a) * 22 * S, Math.sin(a) * 22 * S); c.stroke(); } break;
-    case 'torch': c.fillStyle = '#444'; c.fillRect(0, -4 * S, 18 * S, 8 * S); c.fillStyle = col; c.fillRect(18 * S, -6 * S, 4 * S, 12 * S); c.fillStyle = col + '22'; c.beginPath(); c.moveTo(22 * S, -6 * S); c.lineTo(120 * S, -30 * S); c.lineTo(120 * S, 30 * S); c.lineTo(22 * S, 6 * S); c.fill(); break;
+    case 'torch': c.fillStyle = '#444'; c.fillRect(0, -4 * S, 18 * S, 8 * S); c.fillStyle = col; c.fillRect(18 * S, -6 * S, 4 * S, 12 * S); c.fillStyle = hex6(col) + '22'; c.beginPath(); c.moveTo(22 * S, -6 * S); c.lineTo(120 * S, -30 * S); c.lineTo(120 * S, 30 * S); c.lineTo(22 * S, 6 * S); c.fill(); break;
     case 'laptop': c.fillStyle = '#ccd'; c.fillRect(0, 4 * S, 22 * S, 3 * S); c.fillStyle = '#334'; c.fillRect(0, -14 * S, 22 * S, 18 * S); c.fillStyle = '#3f6'; c.font = `${8 * S}px monospace`; c.fillText('01', 4 * S, -3 * S); break;
     case 'shell': circ(10 * S, 0, 11 * S, col); c.strokeStyle = '#fff8'; lw(1.5); c.beginPath(); c.arc(10 * S, 0, 6 * S, 0, TAU); c.stroke(); break;
     case 'football': c.fillStyle = col; c.beginPath(); c.ellipse(10 * S, 0, 12 * S, 7 * S, 0, 0, TAU); c.fill(); line(4 * S, 0, 16 * S, 0, '#fff', 1.5); break;
@@ -426,7 +428,7 @@ function drawSummon(c, s) {
     case 'turret': c.fillStyle = '#556'; c.fillRect(s.x - 12, s.y - 6, 24, 18); c.save(); c.translate(s.x, s.y - 10); c.rotate(s.ang || 0); c.fillStyle = s.owner.color; c.fillRect(0, -3, 20, 6); c.restore(); c.fillStyle = s.owner.color; c.beginPath(); c.arc(s.x, s.y - 10, 8, 0, TAU); c.fill(); break;
     case 'spring': c.strokeStyle = '#ff0'; c.lineWidth = 3; c.beginPath(); for (let i = 0; i < 6; i++) c.lineTo(s.x + (i % 2 ? 8 : -8), s.y + 10 - i * 4); c.stroke(); c.fillStyle = '#c33'; c.fillRect(s.x - 12, s.y - 14, 24, 4); break;
     case 'cloud': c.fillStyle = '#556'; c.globalAlpha = .9; c.beginPath(); c.arc(s.x - 30, s.y, 28, 0, TAU); c.arc(s.x, s.y - 14, 34, 0, TAU); c.arc(s.x + 32, s.y, 26, 0, TAU); c.fill(); break;
-    case 'hole': { const g = c.createRadialGradient(s.x, s.y, 5, s.x, s.y, 70); g.addColorStop(0, '#000'); g.addColorStop(.5, '#309'); g.addColorStop(1, '#30900'); c.fillStyle = g; c.beginPath(); c.arc(s.x, s.y, 70, 0, TAU); c.fill(); c.strokeStyle = '#c8f'; c.lineWidth = 2; c.beginPath(); c.arc(s.x, s.y, 30 + Math.sin(G.time * 10) * 5, 0, TAU); c.stroke(); break; }
+    case 'hole': { const g = c.createRadialGradient(s.x, s.y, 5, s.x, s.y, 70); g.addColorStop(0, '#000'); g.addColorStop(.5, '#309'); g.addColorStop(1, '#33009900'); c.fillStyle = g; c.beginPath(); c.arc(s.x, s.y, 70, 0, TAU); c.fill(); c.strokeStyle = '#c8f'; c.lineWidth = 2; c.beginPath(); c.arc(s.x, s.y, 30 + Math.sin(G.time * 10) * 5, 0, TAU); c.stroke(); break; }
     case 'portal': for (const [p, col] of [[s.a, '#f80'], [s.b, '#38f']]) { c.strokeStyle = col; c.lineWidth = 4; c.shadowColor = col; c.shadowBlur = 15; c.beginPath(); c.ellipse(p.x, p.y, 22, 38, 0, 0, TAU); c.stroke(); } break;
   }
   c.restore();

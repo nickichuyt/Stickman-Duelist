@@ -29,9 +29,10 @@ function el(tag, attrs, ...kids) {
     else if (k === 'html') e.innerHTML = v;
     else if (k === 'value') e.value = v;
     else if (k === 'checked') e.checked = !!v;
+    else if ((k === 'title' || k === 'placeholder') && typeof tr === 'function') e.setAttribute(k, tr(v));
     else e.setAttribute(k, v === true ? '' : v);
   }
-  for (const c of kids.flat(3)) { if (c == null || c === false) continue; e.append(c.nodeType ? c : document.createTextNode(c)); }
+  for (const c of kids.flat(3)) { if (c == null || c === false) continue; e.append(c.nodeType ? c : document.createTextNode(typeof tr === 'function' ? tr(c) : c)); }
   return e;
 }
 function todayStr(d = new Date()) { return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
@@ -52,7 +53,7 @@ const Save = {
         { name: 'Spieler 4', color: '#ffd34b', color2: '#ffd34b', hat: 'none', lefty: false, weapon: 'random' }],
       nameChanges: 0, dailySeen: '',
       maps: [],
-      settings: { volume: .5, gravity: true, instantKO: true, shield: true, physics: 'modern', upgrades: true, cpu: 2, dmgNums: true },
+      settings: { lang: '', volume: .5, gravity: true, instantKO: true, shield: true, physics: 'modern', upgrades: true, cpu: 2, dmgNums: true },
       boss: { chapter: 1, fight: 0 }, stats: { wins: 0, kos: 0, games: 0 }, survBest: [0, 0, 0]
     };
   },
@@ -61,6 +62,8 @@ const Save = {
     const def = this.def();
     this.data = Object.assign(def, d || {});
     this.data.settings = Object.assign(this.def().settings, (d && d.settings) || {});
+    if (!this.data.settings.lang) this.data.settings.lang = typeof detectLang === 'function' ? detectLang() : 'de';
+    if (typeof setLang === 'function') setLang(this.data.settings.lang);
     this.data.profiles.forEach((p, i) => { const df = this.def().profiles[i]; for (const k in df) if (p[k] == null) p[k] = k === 'color2' ? p.color : df[k]; });
     for (const w of WEAPONS) if (w.price === 0 && !this.data.unlocked.includes(w.id)) this.data.unlocked.push(w.id);
     this.save();

@@ -69,7 +69,7 @@ function burst(x, y, c, n = 8, sp = 250, sz = 4, life = .5, g = 600) {
   if (Net.role === 'host') G.fxQueue.push(['b', Math.round(x), Math.round(y), c, n, sp, sz, life, g]);
 }
 function ringFx(x, y, r, c, life = .35) { G.parts.push({ ring: 1, x, y, r, life, max: life, c }); if (Net.role === 'host') G.fxQueue.push(['r', Math.round(x), Math.round(y), r, c, life]); }
-function fxText(x, y, txt, c = '#fff', sz = 22) { if (G.texts.length > 60) G.texts.shift(); G.texts.push({ x, y, txt, c, sz, life: 1, vy: -60 }); if (Net.role === 'host') G.fxQueue.push(['t', Math.round(x), Math.round(y), txt, c, sz]); }
+function fxText(x, y, txt, c = '#fff', sz = 22) { if (G.mode && G.mode.demo) return; if (G.texts.length > 60) G.texts.shift(); G.texts.push({ x, y, txt, c, sz, life: 1, vy: -60 }); if (Net.role === 'host') G.fxQueue.push(['t', Math.round(x), Math.round(y), txt, c, sz]); }
 function updParts(dt) {
   for (const p of G.parts) { p.life -= dt; if (!p.ring) { p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; } }
   G.parts = G.parts.filter(p => p.life > 0);

@@ -34,7 +34,7 @@ button:disabled { opacity: .45; cursor: default; filter: grayscale(.6); }
 .iconbtn.back { background: linear-gradient(#ffffff, #d9def0); padding: 7px; }
 .arrowbtn { background: linear-gradient(#5a6086, #363b62); border-radius: 12px; padding: 6px; line-height: 0; box-shadow: 0 3px 0 var(--ol); }
 .arrowbtn.big { padding: 12px; border-radius: 18px; }
-.xbtn { position: absolute; top: -18px; right: -18px; background: none; border: none; padding: 0; cursor: pointer; line-height: 0; z-index: 2; }
+.xbtn { position: absolute; top: -18px; right: -18px; filter: drop-shadow(0 3px 0 var(--ol)); background: none; border: none; padding: 0; cursor: pointer; line-height: 0; z-index: 2; }
 .xbtn.sm { position: static; }
 
 /* Münzen */
@@ -77,6 +77,7 @@ button:disabled { opacity: .45; cursor: default; filter: grayscale(.6); }
 .bigbtn .lockb { position: absolute; right: -10px; top: -14px; display: flex; align-items: center; gap: 2px; background: var(--ol); border-radius: 12px; padding: 2px 8px 2px 2px; font-size: 12px; color: var(--yellow); }
 .dotnew { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; background: var(--red); border: 3px solid var(--ol); animation: pulse 1s infinite; }
 @keyframes pulse { 50% { transform: scale(1.25); } }
+.bigbtn .bl { white-space: nowrap; }
 .bigbtn.pc { min-width: 220px; justify-content: space-between; padding: 10px 14px 10px 18px; font-size: 20px; }
 .pwicons { display: flex; gap: 0; margin-left: 8px; }
 .pwicons canvas { width: 34px; height: 34px; margin-left: -8px; filter: drop-shadow(0 2px 0 var(--ol)); }
@@ -172,9 +173,10 @@ input[type=range] { accent-color: var(--yellow); }
 .rules { display: flex; flex-direction: column; }
 
 /* Dialoge */
-.modal { position: relative; background: linear-gradient(#2f3466, #1f2247); border: 4px solid #fff; border-radius: 22px; padding: 26px 22px 18px; width: min(460px, 94vw); max-height: 92vh; overflow: auto; text-align: center; box-shadow: 0 8px 0 var(--ol), 0 20px 50px #0009; animation: pop .18s ease-out; }
+.modal { position: relative; background: linear-gradient(#2f3466, #1f2247); border: 4px solid #fff; border-radius: 22px; padding: 26px 22px 18px; width: min(460px, 94vw); max-height: 92vh; overflow: visible; display: flex; flex-direction: column; text-align: center; box-shadow: 0 8px 0 var(--ol), 0 20px 50px #0009; animation: pop .18s ease-out; }
 .modal.wide { width: min(860px, 96vw); }
 @keyframes pop { from { transform: scale(.85); opacity: 0; } }
+.mbody { overflow: auto; min-height: 0; flex: 1; padding: 2px; max-height: calc(92vh - 170px); }
 .mhead { display: flex; justify-content: center; margin-top: -60px; margin-bottom: 4px; filter: drop-shadow(0 4px 0 var(--ol)); }
 .modal h2 { margin: 4px 0 10px; font-size: 26px; -webkit-text-stroke: 1px var(--ol); text-shadow: 0 3px 0 var(--ol); }
 .modal p { font-family: system-ui, sans-serif; font-weight: 600; }
@@ -259,6 +261,13 @@ input[type=range] { accent-color: var(--yellow); }
 .pl { display: flex; align-items: center; gap: 8px; background: #14122acc; border-radius: 10px; padding: 4px 8px; font-size: 14px; }
 .pl i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--ol); }
 .pl small { margin-left: auto; }
+
+/* Sprachauswahl */
+.langs { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.langbtn { display: inline-flex; align-items: center; gap: 6px; background: #2c2f5e; border: 3px solid var(--ol); border-radius: 12px; padding: 5px 10px; color: #fff; font-family: var(--font); font-size: 14px; cursor: pointer; box-shadow: 0 3px 0 var(--ol); }
+.langbtn.on { background: linear-gradient(#ffe27a, #f2b10f); color: var(--ol); }
+.langh { margin: 12px 0 6px; font-size: 16px; }
+body.cjk { --font: 'Noto Sans CJK SC', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK TC', 'Arial Black', sans-serif; }
 
 /* Toasts & Pause */
 #toasts { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 40; display: flex; flex-direction: column; gap: 6px; pointer-events: none; align-items: center; }

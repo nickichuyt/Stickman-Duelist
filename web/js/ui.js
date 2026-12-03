@@ -33,7 +33,7 @@ function showModal(o) {
   const box = el('div', { class: 'modal' + (o.wide ? ' wide' : '') },
     o.noClose ? null : el('button', { class: 'xbtn', title: 'Schließen', onclick: close, html: ICON('close', 40) }),
     o.icon ? el('div', { class: 'mhead', html: ICON(o.icon, 64) }) : null,
-    o.title ? el('h2', {}, o.title) : null, ...(o.body || []),
+    o.title ? el('h2', {}, o.title) : null, el('div', { class: 'mbody' }, ...(o.body || [])),
     o.buttons && o.buttons.length ? el('div', { class: 'mbtns' }, o.buttons.map(b => el('button', { class: 'btn ' + (b.cls || ''), disabled: b.disabled ? true : null, onclick: () => { Sfx.play('click'); if (!b.keep) closeModal(); if (b.fn) b.fn(); } }, b.icon ? icon(b.icon, 24) : null, el('span', {}, b.label), b.price != null ? el('span', { class: 'price' }, icon('coin', 22), String(b.price)) : null))) : null);
   m.append(box); return box;
 }
@@ -107,13 +107,21 @@ function showMain() {
         bigBtn('zombie', 'Survival', 'green', () => showSetup({ kind: 'survival' })))));
 }
 
+/* ---------- Sprachauswahl ---------- */
+function langPicker(onChange) {
+  return el('div', { class: 'langs' }, LANGS.map(([k, n]) => el('button', {
+    class: 'langbtn' + (curLang() === k ? ' on' : ''), title: n,
+    onclick: () => { Sfx.play('click'); Save.data.settings.lang = k; Save.save(); setLang(k); if (onChange) onChange(); }
+  }, el('span', { class: 'icw', html: FLAG(k, 30) }), el('span', { html: n }))));
+}
 /* ---------- Name-Dialog ---------- */
 function showUsername() {
-  const p = Save.data.profiles[0], cost = Save.data.nameChanges ? 100 : 0; let v = p.name;
+  const p = Save.data.profiles[0], cost = Save.data.nameChanges ? 100 : 0; let v = /^Spieler \d$/.test(p.name) ? tr(p.name) : p.name;
   showModal({
-    title: 'Spielername', icon: 'user', body: [el('input', { type: 'text', class: 'bigin', value: v, maxlength: 16, oninput: e => v = e.target.value }), el('p', { class: 'sub' }, cost ? 'Eine Namensänderung kostet 100 Münzen.' : 'Die erste Namensänderung ist kostenlos.')],
+    title: 'Spielername', icon: 'user', body: [el('input', { type: 'text', class: 'bigin', value: v, maxlength: 16, oninput: e => v = e.target.value }), el('p', { class: 'sub' }, cost ? 'Eine Namensänderung kostet 100 Münzen.' : 'Die erste Namensänderung ist kostenlos.'),
+      el('h3', { class: 'langh' }, 'Sprache'), langPicker(() => { showMain(); showUsername(); })],
     buttons: [{ label: 'Bestätigen', cls: 'gold', price: cost || null, disabled: Save.data.coins < cost, fn: () => {
-      v = v.trim().slice(0, 16); if (!v || v === p.name) return;
+      v = v.trim().slice(0, 16); if (!v || v === p.name || v === tr(p.name)) return;
       addCoins(-cost); p.name = v; Save.data.nameChanges++; Save.save(); toast('Name geändert: ' + v, 'check'); showMain();
     } }]
   });
@@ -447,6 +455,7 @@ function showSettings() {
   const s = Save.data.settings, set = (k, v) => { s[k] = v; Save.save(); };
   let armed = false;
   screen('settings', topBar('EINSTELLUNGEN'), el('div', { class: 'setgrid' },
+    el('div', { class: 'card wide' }, el('h3', {}, 'Sprache'), langPicker(showSettings)),
     el('div', { class: 'card' }, el('h3', {}, 'Match-Regeln (Standard)'),
       toggle('Schwerkraft', s.gravity, v => set('gravity', v), 'grav'), toggle('Instant-KO bei Wasser/Lava', s.instantKO, v => set('instantKO', v), 'lava'), toggle('Energieschild (aus = Ducken)', s.shield, v => set('shield', v), 'shield'),
       el('label', { class: 'fld' }, icon('bolt', 26), el('span', {}, 'Physik-Profil'), el('select', { onchange: e => set('physics', e.target.value) }, Object.entries(Phys.presets).map(([k, p]) => el('option', { value: k, selected: s.physics === k ? 'selected' : null }, p.name)))),
@@ -454,7 +463,7 @@ function showSettings() {
     el('div', { class: 'card' }, el('h3', {}, 'Spiel'),
       toggle('Waffen-Upgrades im Kampf', s.upgrades, v => set('upgrades', v), 'star'), toggle('Schadenszahlen', s.dmgNums, v => set('dmgNums', v), 'info'),
       el('label', { class: 'fld' }, icon('volume', 26), el('span', {}, 'Lautstärke'), el('input', { type: 'range', min: 0, max: 1, step: .05, value: s.volume, oninput: e => { set('volume', +e.target.value); Sfx.play('click'); } })),
-      el('button', { class: 'btn red', onclick: e => { if (!armed) { armed = true; e.currentTarget.lastChild.textContent = 'Wirklich alles löschen? Nochmal tippen'; return; } Save.reset(); toast('Spielstand zurückgesetzt', 'trash'); showMain(); } }, icon('trash', 22), el('span', {}, 'Spielstand zurücksetzen'))),
+      el('button', { class: 'btn red', onclick: e => { if (!armed) { armed = true; e.currentTarget.lastChild.textContent = tr('Wirklich alles löschen? Nochmal tippen'); return; } Save.reset(); toast('Spielstand zurückgesetzt', 'trash'); showMain(); } }, icon('trash', 22), el('span', {}, 'Spielstand zurücksetzen'))),
     el('div', { class: 'card wide' }, el('h3', {}, 'Steuerung'),
       el('table', { class: 'keys' }, Object.values(SCHEMES).map(v => el('tr', {}, el('td', {}, icon(v.type === 'pad' ? 'gamepad' : v.type === 'touch' ? 'hand' : 'keyboard', 24)), el('td', {}, v.name)))),
       el('p', { class: 'sub' }, 'Hoch halten lädt den Sprungbalken – voll geladen wirst du automatisch hochgeschleudert (loslassen vorher bricht ab). Runter halten = Energieschild, hält 3 Treffer und wird dabei kleiner. Gamepad/Touch: Stick schnell schnippen = Spezialfähigkeit. Esc oder Pause-Knopf = Pause.'))));

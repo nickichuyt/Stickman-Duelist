@@ -8,7 +8,8 @@ const { chromium } = require('playwright-core');
     const p = await ctx.newPage();
     p.on('pageerror', e => errs.push(tag + ' PAGEERR ' + e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(tag + ' CONSOLE ' + m.text()); });
     await p.goto('http://localhost:8765/'); await p.waitForTimeout(1200);
-    const shot = async n => { await p.waitForTimeout(450); await p.screenshot({ path: `tests/shots/${tag}-${n}.png` }); };
+    const LANG = process.env.LANG_SHOT || 'de'; await p.evaluate(l => { Save.data.settings.lang = l; setLang(l); showMain(); }, LANG);
+    const shot = async n => { await p.waitForTimeout(450); await p.screenshot({ path: `tests/shots/${process.env.LANG_SHOT || 'de'}-${tag}-${n}.png` }); };
     await shot('daily');
     await p.evaluate(() => closeModal()); await shot('main');
     if (!touch) { await p.hover('.fourwrap'); await shot('main-superlan'); }

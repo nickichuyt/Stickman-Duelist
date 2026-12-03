@@ -101,3 +101,15 @@ function ICON(name, size = 32, cls = '') {
 }
 /* Kleines Helferlein für DOM: <span class="ico">…svg…</span> */
 function icon(name, size = 28, cls = '') { return el('span', { class: 'icw ' + cls, html: ICON(name, size) }); }
+/* Selbst gezeichnete Flaggen für die Sprachauswahl */
+function FLAG(k, w = 34) {
+  const h = Math.round(w * 2 / 3), o = `<rect x=".75" y=".75" width="28.5" height="18.5" rx="2" fill="none" stroke="#14122a" stroke-width="1.5"/>`;
+  const body = {
+    de: `<rect width="30" height="6.67" fill="#111"/><rect y="6.67" width="30" height="6.67" fill="#dd0000"/><rect y="13.33" width="30" height="6.67" fill="#ffce00"/>`,
+    en: `<rect width="30" height="20" fill="#1f3c88"/><path d="M0 0L30 20M30 0L0 20" stroke="#fff" stroke-width="4"/><path d="M0 0L30 20M30 0L0 20" stroke="#cf142b" stroke-width="1.6"/><path d="M15 0v20M0 10h30" stroke="#fff" stroke-width="6"/><path d="M15 0v20M0 10h30" stroke="#cf142b" stroke-width="3.4"/>`,
+    ru: `<rect width="30" height="6.67" fill="#fff"/><rect y="6.67" width="30" height="6.67" fill="#0039a6"/><rect y="13.33" width="30" height="6.67" fill="#d52b1e"/>`,
+    es: `<rect width="30" height="20" fill="#c60b1e"/><rect y="5" width="30" height="10" fill="#ffc400"/>`,
+    zh: `<rect width="30" height="20" fill="#de2910"/><path d="M5 2.6l1.1 3.2h3.3l-2.7 2 1 3.2-2.7-2-2.7 2 1-3.2-2.7-2h3.3z" fill="#ffde00"/>${[[11, 2.4], [13, 4.6], [13, 7.6], [11, 9.8]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r=".9" fill="#ffde00"/>`).join('')}`
+  }[k] || '';
+  return `<svg class="ic flag" width="${w}" height="${h}" viewBox="0 0 30 20" aria-hidden="true"><clipPath id="fc${k}"><rect width="30" height="20" rx="2"/></clipPath><g clip-path="url(#fc${k})">${body}</g>${o}</svg>`;
+}

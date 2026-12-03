@@ -28,6 +28,9 @@ HP erscheint nur über dem Kopf, wenn jemand getroffen wird. Esc oder Pause-Knop
 - **LAN-Duell** (Battle-Modi): bis zu 4 Spieler auf mehreren Geräten im selben WLAN.
 - **SuperLAN** (nur PC, versteckt am „4 Spieler“-Button – mit der Maus darüberfahren): Raum für **bis zu 16 Spieler**. Jedes Handy oder jeder weitere PC tritt mit **1–2 Spielern** bei (Handy: linke/rechte Bildschirmhälfte, PC: WASD + Pfeile). Freie Plätze können mit CPUs aufgefüllt werden.
 
+## Sprachen
+Deutsch, English, Русский, Español, 中文 – umschaltbar im Namens-Dialog (Stift neben dem Namen) oder in den Einstellungen. `tests/i18n-check.js` meldet fehlende Übersetzungen.
+
 ## Inhalt
 67 Waffen (Nahkampf/Fernkampf/Spezial, 1–3 farbige Skills, 15 Rollen), 46 Arenen (41 Battle, 3 Survival, 2 Minispiel),
 Battle mit Farbkreis-Teams, Survival (Koop, Upgrades, Reroll, Basis), Boss-Modus (ab Level 12), 6 Minispiele,
