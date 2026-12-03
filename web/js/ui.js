@@ -615,7 +615,7 @@ function init() {
   Save.load(); initRender();
   document.body.append(el('button', { id: 'pausebtn', title: 'Pause', onclick: () => { if (G.client) { Net.leave(); quitToMenu(); } else togglePause(); }, html: ICON('pause', 30) }));
   showMain(); requestAnimationFrame(loop);
-  if (dailyState().claimable) setTimeout(showDaily, 500);
+  setTimeout(() => { if (dailyState().claimable && !(G.running && G.mode && !G.mode.demo) && ov().classList.contains('hidden')) showDaily(); }, 500);
   addEventListener('gamepadconnected', e => toast('Gamepad ' + (e.gamepad.index + 1) + ' verbunden', 'gamepad'));
 }
 init();
