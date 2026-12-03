@@ -84,12 +84,20 @@ public final class SDNative: NSObject {
         renderer = r
         wv.evaluateJavaScript("window.__sdNativeReady && window.__sdNativeReady()", completionHandler: nil)
         NSLog("SDNative: Metal-Renderer aktiv (\(device.name)), WebView \(wv.frame.size), Host \(type(of: host))")
-        // Test-Schalter für den Simulator: direkt einen Kampf starten
-        if ProcessInfo.processInfo.arguments.contains("-sdTest") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
-                wv.evaluateJavaScript("if (dailyState().claimable) claimDaily(); closeModal(); showSetup({kind:'battle',humans:1}); startFromSetup(SETUPS['battle:1']); 'Kampf läuft, nativ: ' + NativeRender.active() + ', Bilder: ' + NativeRender.frames") { r, e in
-                    NSLog("SDNative: Testkampf gestartet \(String(describing: r)) \(String(describing: e))")
-                }
+        // Test-Schalter für den Simulator: sobald das Spiel geladen ist, direkt einen Kampf starten
+        if ProcessInfo.processInfo.arguments.contains("-sdTest") { startTestFight(wv, attempt: 0) }
+    }
+}
+
+extension SDNative {
+    fileprivate static func startTestFight(_ wv: WKWebView, attempt: Int) {
+        let js = "(typeof startFromSetup === 'function' && typeof claimDaily === 'function') ? (dailyState().claimable && claimDaily(), closeModal(), showSetup({kind:'battle',humans:1}), startFromSetup(SETUPS['battle:1']), 'Kampf läuft, nativ: ' + NativeRender.active()) : 'warte'"
+        wv.evaluateJavaScript(js) { r, _ in
+            let s = r as? String ?? "warte"
+            if s == "warte" {
+                if attempt < 300 { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { startTestFight(wv, attempt: attempt + 1) } }
+            } else {
+                NSLog("SDNative: Testkampf gestartet – \(s)")
             }
         }
     }

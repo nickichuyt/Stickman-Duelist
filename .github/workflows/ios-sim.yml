@@ -86,12 +86,15 @@ jobs:
           DEV=$(xcrun simctl list devices available | grep -m1 -E "iPad (Pro|Air)" | grep -oE "[0-9A-F]{8}-([0-9A-F]{4}-){3}[0-9A-F]{12}")
           echo "Gerät: $DEV"; xcrun simctl boot "$DEV" || true; xcrun simctl bootstatus "$DEV" -b
           xcrun simctl install "$DEV" "$APP"
-          xcrun simctl launch --stdout="$PWD/out/stdout.txt" --stderr="$PWD/out/stderr.txt" "$DEV" net.nickishost.stickmanduelist
-          sleep 20; xcrun simctl io "$DEV" screenshot out/ipad-1-menue.png
-          xcrun simctl terminate "$DEV" net.nickishost.stickmanduelist || true
-          xcrun simctl launch --stdout="$PWD/out/stdout2.txt" --stderr="$PWD/out/stderr2.txt" "$DEV" net.nickishost.stickmanduelist -sdTest
-          sleep 30; xcrun simctl io "$DEV" screenshot out/ipad-2-kampf.png
-          sleep 4; xcrun simctl io "$DEV" screenshot out/ipad-3-kampf.png
+          xcrun simctl launch "$DEV" net.nickishost.stickmanduelist -sdTest
+          # warten, bis der Testkampf läuft (Simulator ohne GPU ist langsam)
+          for i in $(seq 1 60); do
+            if xcrun simctl spawn "$DEV" log show --last 5m --style compact --predicate 'eventMessage CONTAINS "Testkampf gestartet"' | grep -q Testkampf; then echo "Kampf läuft nach ${i}x5 s"; break; fi
+            sleep 5
+          done
+          sleep 15; xcrun simctl io "$DEV" screenshot out/ipad-kampf-1.png
+          sleep 6; xcrun simctl io "$DEV" screenshot out/ipad-kampf-2.png
+          sleep 6; xcrun simctl io "$DEV" screenshot out/ipad-kampf-3.png
           xcrun simctl spawn "$DEV" log show --last 4m --style compact --info --predicate 'process CONTAINS[c] "stickman" OR eventMessage CONTAINS "SDNative"' > out/log.txt || true
           echo "--- stderr"; cat out/stderr.txt out/stderr2.txt 2>/dev/null | grep -i sdnative | tail -20
           echo "--- log"; grep -i -E "sdnative|error" out/log.txt | tail -20
