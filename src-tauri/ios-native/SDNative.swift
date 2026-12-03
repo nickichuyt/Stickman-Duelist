@@ -63,20 +63,35 @@ public final class SDNative: NSObject {
         guard let r = SDRenderer(device: device) else { return }
         guard let host = wv.superview else { NSLog("SDNative: WebView ohne Superview"); return }
         let mtk = MTKView(frame: wv.frame, device: device)
-        mtk.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        // fest an die WebView koppeln (beim Start kann deren Größe noch 0 sein)
+        mtk.translatesAutoresizingMaskIntoConstraints = false
         mtk.colorPixelFormat = .bgra8Unorm
         mtk.clearColor = MTLClearColor(red: 0.06, green: 0.06, blue: 0.14, alpha: 1)
         mtk.preferredFramesPerSecond = 60
         mtk.isUserInteractionEnabled = false
         mtk.delegate = r
         host.insertSubview(mtk, belowSubview: wv)
+        NSLayoutConstraint.activate([
+            mtk.leadingAnchor.constraint(equalTo: wv.leadingAnchor),
+            mtk.trailingAnchor.constraint(equalTo: wv.trailingAnchor),
+            mtk.topAnchor.constraint(equalTo: wv.topAnchor),
+            mtk.bottomAnchor.constraint(equalTo: wv.bottomAnchor)
+        ])
         wv.isOpaque = false
         wv.backgroundColor = .clear
         wv.scrollView.backgroundColor = .clear
         wv.configuration.userContentController.add(r, name: "sdRender")
         renderer = r
         wv.evaluateJavaScript("window.__sdNativeReady && window.__sdNativeReady()", completionHandler: nil)
-        NSLog("SDNative: Metal-Renderer aktiv (\(device.name))")
+        NSLog("SDNative: Metal-Renderer aktiv (\(device.name)), WebView \(wv.frame.size), Host \(type(of: host))")
+        // Test-Schalter für den Simulator: direkt einen Kampf starten
+        if ProcessInfo.processInfo.arguments.contains("-sdTest") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                wv.evaluateJavaScript("closeModal(); showSetup({kind:'battle',humans:1}); startFromSetup(SETUPS['battle:1']); 'ok'") { r, e in
+                    NSLog("SDNative: Testkampf gestartet \(String(describing: r)) \(String(describing: e))")
+                }
+            }
+        }
     }
 }
 
@@ -88,6 +103,8 @@ final class SDRenderer: NSObject, MTKViewDelegate, WKScriptMessageHandler {
     private var verts: [Float] = []
     private var size = SIMD2<Float>(1024, 768)
     private var dirty = false
+    private var received = 0
+    private var viewSize = CGSize.zero
 
     private static let shader = """
     #include <metal_stdlib>
@@ -135,13 +152,18 @@ final class SDRenderer: NSObject, MTKViewDelegate, WKScriptMessageHandler {
             cmds = a; dirty = true
         } else if let a = message.body as? [NSNumber] {
             cmds = a.map { $0.doubleValue }; dirty = true
+        } else {
+            NSLog("SDNative: unerwartetes Nachrichtenformat \(type(of: message.body))")
         }
+        received += 1
+        if received == 1 || received % 600 == 0 { NSLog("SDNative: Bild \(received), \(cmds.count) Zahlen, \(verts.count / 6) Ecken zuletzt, Ansicht \(viewSize)") }
     }
 
     // MARK: Zeichnen
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
     func draw(in view: MTKView) {
+        viewSize = view.bounds.size
         if dirty { build(); dirty = false }
         guard let pass = view.currentRenderPassDescriptor,
               let drawable = view.currentDrawable,

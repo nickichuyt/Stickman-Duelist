@@ -44,6 +44,20 @@ jobs:
           cd src-tauri/gen/apple && xcodegen generate --spec project.yml
           grep -c "SDNative.swift" *.xcodeproj/project.pbxproj
           grep -m1 "SWIFT_VERSION" *.xcodeproj/project.pbxproj || true
+      - name: Info.plist anpassen (Querformat, lokales Netzwerk)
+        run: |
+          P=$(find src-tauri/gen/apple -name Info.plist -path '*_iOS*' | head -1)
+          echo "Info.plist: $P"
+          /usr/libexec/PlistBuddy -c "Delete :UISupportedInterfaceOrientations" "$P" || true
+          /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations array" "$P"
+          /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations:0 string UIInterfaceOrientationLandscapeLeft" "$P"
+          /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations:1 string UIInterfaceOrientationLandscapeRight" "$P"
+          /usr/libexec/PlistBuddy -c "Add :UIRequiresFullScreen bool true" "$P" || true
+          /usr/libexec/PlistBuddy -c "Add :UIStatusBarHidden bool true" "$P" || true
+          /usr/libexec/PlistBuddy -c "Add :NSLocalNetworkUsageDescription string Für LAN-Duelle im selben WLAN." "$P" || true
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" "$P" || true
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true" "$P" || true
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" "$P" || true
       - name: Rust-Bibliothek für den Simulator
         run: |
           export IPHONEOS_DEPLOYMENT_TARGET=14.0
@@ -68,11 +82,15 @@ jobs:
           DEV=$(xcrun simctl list devices available | grep -m1 -E "iPad (Pro|Air)" | grep -oE "[0-9A-F]{8}-([0-9A-F]{4}-){3}[0-9A-F]{12}")
           echo "Gerät: $DEV"; xcrun simctl boot "$DEV" || true; xcrun simctl bootstatus "$DEV" -b
           xcrun simctl install "$DEV" "$APP"
-          xcrun simctl launch "$DEV" net.nickishost.stickmanduelist
-          sleep 25; xcrun simctl io "$DEV" screenshot out/ipad-1.png
-          sleep 10; xcrun simctl io "$DEV" screenshot out/ipad-2.png
-          xcrun simctl spawn "$DEV" log show --last 3m --style compact --predicate 'eventMessage CONTAINS "SDNative" OR eventMessage CONTAINS "Failed to request"' > out/log.txt || true
-          cat out/log.txt | tail -20
+          xcrun simctl launch --stdout="$PWD/out/stdout.txt" --stderr="$PWD/out/stderr.txt" "$DEV" net.nickishost.stickmanduelist
+          sleep 20; xcrun simctl io "$DEV" screenshot out/ipad-1-menue.png
+          xcrun simctl terminate "$DEV" net.nickishost.stickmanduelist || true
+          xcrun simctl launch --stdout="$PWD/out/stdout2.txt" --stderr="$PWD/out/stderr2.txt" "$DEV" net.nickishost.stickmanduelist -sdTest
+          sleep 22; xcrun simctl io "$DEV" screenshot out/ipad-2-kampf.png
+          sleep 4; xcrun simctl io "$DEV" screenshot out/ipad-3-kampf.png
+          xcrun simctl spawn "$DEV" log show --last 4m --style compact --predicate 'process CONTAINS "stickman"' > out/log.txt || true
+          echo "--- stderr"; cat out/stderr.txt out/stderr2.txt 2>/dev/null | grep -i sdnative | tail -20
+          echo "--- log"; grep -i -E "sdnative|error" out/log.txt | tail -20
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: ios-sim, path: out/* }
