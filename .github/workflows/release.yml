@@ -149,6 +149,7 @@ jobs:
         run: npx tauri ios init --ci
       - name: Natives Rendering (Swift/Metal) einbinden
         run: |
+          if [ ! -f src-tauri/ios-native/SDNative.swift ]; then echo "Dieser Stand hat kein natives Rendering"; exit 0; fi
           SRC=$(dirname "$(find src-tauri/gen/apple/Sources -name main.mm | head -1)")
           echo "Quellordner: $SRC"
           cp src-tauri/ios-native/SDNative.swift "$SRC/"
