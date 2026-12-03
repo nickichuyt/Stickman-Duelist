@@ -84,10 +84,12 @@ function updParts(dt) {
 const BONES = [[0, 1], [1, 2], [1, 3], [3, 4], [1, 5], [5, 6], [2, 7], [7, 8], [2, 9], [9, 10]];
 const BLEN = [18, 28, 14, 14, 14, 14, 19, 19, 19, 19];
 let FID = 0;
+const JUMP_CHARGE_T = .45;   // Sekunden bis der Sprungbalken voll ist
+const SHIELD_CD = 10;         // Abklingzeit nach zerbrochenem Schild
 class Fighter {
   constructor(o) {
     this.id = ++FID;
-    this.name = o.name || 'CPU'; this.color = o.color || '#ddd'; this.hat = o.hat || 'none'; this.team = o.team;
+    this.name = o.name || 'CPU'; this.color = o.color || '#ddd'; this.color2 = o.color2 || this.color; this.lefty = !!o.lefty; this.hands = this.lefty ? [4, 6] : [6, 4]; this.hat = o.hat || 'none'; this.team = o.team;
     this.ctrl = o.ctrl || null; this.ai = o.ai || 0; this.human = !!o.human; this.lanId = o.lanId; this.slot = o.slot;
     this.baseScale = o.scale || 1; this.maxHp = o.hp || 100; this.hp = this.maxHp; this.dmgPct = 0;
     this.weapons = (o.weapons || ['sword']).map(id => typeof id === 'string' ? WMAP[id] : id).filter(Boolean);
@@ -97,7 +99,7 @@ class Fighter {
     this.x = o.x; this.y = o.y; this.vx = 0; this.vy = 0; this.dir = o.x < (G.map ? G.map.w / 2 : 800) ? 1 : -1;
     this.aim = this.dir > 0 ? 0 : Math.PI; this.wAng = [this.aim, this.aim];
     this.alive = true; this.onGround = false; this.ground = null; this.coyote = 0; this.airJumps = 1; this.charging = false; this.charge = 0;
-    this.shieldE = 100; this.shielding = false; this.crouch = false; this.shieldCD = 0; this.bubble = o.bubble || 0;
+    this.shieldHits = 3; this.shieldE = 100; this.shRegen = 0; this.hpShowT = 0; this.shielding = false; this.crouch = false; this.shieldCD = 0; this.bubble = o.bubble || 0;
     this.hitCd = 0; this.portalCd = 0; this.spikeCd = 0; this.lastHit = null; this.lastHitT = -99; this.kills = 0;
     this.input = { x: 0, y: 0, atk: false, skl: false, flick: null }; this.runPh = 0; this.deadT = 0;
     this.mods = Object.assign({ dmg: 1, speed: 1, cd: 1, hpRegen: 0, lifesteal: 0, knockRes: 1, airJ: 1 }, o.mods || {});
@@ -126,9 +128,11 @@ class Fighter {
       const ex = Math.cos(ang), ey = Math.sin(ang);
       T(ih, shx + ex * 26 * ext, shy + ey * 26 * ext); T(ie, shx + ex * 13 * ext - ey * 3 * d, shy + ey * 13 * ext + ex * 3 * d);
     };
-    const sw0 = this.swing[0]; arm(5, 6, this.wAng[0], sw0 && sw0.ext != null ? .7 + sw0.ext * .35 : 1);
-    if (this.weapons[1]) arm(3, 4, this.wAng[1], 1);
-    else arm(3, 4, (d > 0 ? Math.PI * .65 : Math.PI * .35) + Math.sin(ph) * .4 * mv, .9);
+    // Waffenarm je nach Händigkeit (Rechtshänder: vorderer Arm 5/6, Linkshänder: 3/4)
+    const A = this.lefty ? [3, 4] : [5, 6], Bk = this.lefty ? [5, 6] : [3, 4];
+    const sw0 = this.swing[0]; arm(A[0], A[1], this.wAng[0], sw0 && sw0.ext != null ? .7 + sw0.ext * .35 : 1);
+    if (this.weapons[1]) arm(Bk[0], Bk[1], this.wAng[1], 1);
+    else arm(Bk[0], Bk[1], (d > 0 ? Math.PI * .65 : Math.PI * .35) + Math.sin(ph) * .4 * mv, .9);
   }
   updRag(dt) {
     const P = this.pts;
@@ -160,7 +164,7 @@ class Fighter {
     if (!this.alive) return;
     if (this.mods.hpRegen && !G.rules.noHP) this.hp = Math.min(this.maxHp, this.hp + this.mods.hpRegen * dt);
     for (let i = 0; i < 2; i++) { this.cd[i] -= dt; for (const k in this.skCd[i]) this.skCd[i][k] -= dt; }
-    this.hitCd -= dt; this.portalCd -= dt; this.spikeCd -= dt;
+    this.hitCd -= dt; this.portalCd -= dt; this.spikeCd -= dt; if (this.hpShowT > 0) this.hpShowT -= dt; if (this.shieldFlash > 0) this.shieldFlash -= dt;
     if (st.grabbed > 0) { this.vx = this.vy = 0; this.updRag(dt); return; }
     const inp = this.input, R = G.rules, zg = R.zeroG, P = G.P;
     const cdn = G.mode && G.mode.countdown > 0;
@@ -169,12 +173,12 @@ class Fighter {
     // Schild / Ducken
     const wantDown = !disabled && inp.y > .55 && !zg;
     if (R.shield) {
-      this.crouch = false; if (this.shieldCD > 0) this.shieldCD -= dt;
-      this.shielding = wantDown && this.shieldE > 5 && this.shieldCD <= 0;
-      if (this.shielding) {
-        this.shieldE -= 26 * dt;
-        if (this.shieldE <= 0) { this.shieldE = 0; this.shielding = false; this.shieldCD = 2.5; st.stun = .8; fxText(this.x, this.y - 80 * s, 'Schild gebrochen!', '#8ef', 18); }
-      } else this.shieldE = Math.min(100, this.shieldE + 18 * dt);
+      this.crouch = false;
+      if (this.shieldCD > 0) { this.shieldCD -= dt; if (this.shieldCD <= 0) { this.shieldCD = 0; this.shieldHits = 3; } }
+      this.shielding = wantDown && this.shieldHits > 0 && this.shieldCD <= 0;
+      // angeschlagenes Schild erholt sich langsam (1 Treffer alle 6 s, nicht während es gehalten wird)
+      if (!this.shielding && this.shieldCD <= 0 && this.shieldHits < 3) { this.shRegen += dt; if (this.shRegen > 6) { this.shRegen = 0; this.shieldHits++; } }
+      this.shieldE = this.shieldCD > 0 ? 0 : this.shieldHits / 3 * 100;
     } else { this.shielding = false; this.crouch = wantDown; }
     this.updAim();
     // Bewegung
@@ -189,8 +193,13 @@ class Fighter {
       const tx = disabled ? 0 : inp.x * spd;
       let a = this.onGround ? (ice ? 450 : 2600) : 1300; if (hitstun) a = 250; if (disabled) a = this.onGround ? (ice ? 100 : 1500) : 0;
       this.vx = approach(this.vx, tx, a * dt);
-      if (!disabled && inp.y < -.5 && !inp.flick) { if (!this.charging) { this.charging = true; this.charge = 0; } this.charge = Math.min(1, this.charge + dt / .65); }
-      else if (this.charging) { this.charging = false; if (!inp.flick && !disabled) this.jump(this.charge); }
+      // Sprung: Halten lädt den Balken; erst voll geladen wird man automatisch hochgeschleudert.
+      // Loslassen vor dem Vollladen bricht ab (kein Sprung). Danach muss erst losgelassen werden.
+      if (!disabled && inp.y < -.5 && !inp.flick && !this.chargeLock) {
+        if (!this.charging) { this.charging = true; this.charge = 0; }
+        this.charge = Math.min(1, this.charge + dt / JUMP_CHARGE_T);
+        if (this.charge >= 1 && (this.onGround || this.coyote > 0 || this.airJumps > 0)) { this.jump(1); this.charging = false; this.charge = 0; this.chargeLock = true; }
+      } else if (inp.y >= -.5 || disabled) { this.charging = false; this.charge = 0; this.chargeLock = false; }
       this.vy += P.grav * (st.float > 0 ? .22 : 1) * (this.slam ? 1.8 : 1) * dt; if (this.vy > 1600) this.vy = 1600;
       if (st.float > 0 && this.vy > 120) this.vy = 120;
     }
@@ -228,10 +237,10 @@ class Fighter {
   jump(c) {
     const P = G.P;
     if (this.onGround || this.coyote > 0) {
-      this.vy = -(560 + 430 * c) * P.jump; this.onGround = false; this.coyote = 0; Sfx.play('jump');
+      this.vy = -990 * P.jump; this.onGround = false; this.coyote = 0; Sfx.play('jump');
       burst(this.x, this.y + 36 * this.s, '#ddd', 5, 120, 4, .3, 200);
     } else if (this.airJumps > 0) {
-      this.airJumps--; this.vy = -(480 + 260 * c) * P.jump; Sfx.play('jump'); ringFx(this.x, this.y + 30 * this.s, 22, '#fff', .25);
+      this.airJumps--; this.vy = -760 * P.jump; Sfx.play('jump'); ringFx(this.x, this.y + 30 * this.s, 22, '#fff', .25);
     }
   }
   move(dt) {
@@ -309,7 +318,7 @@ class Fighter {
     this.cd[i] = a.cd * cdm * (this.isBoss ? 1.3 : 1);
     if (a.t === 'melee') { this.swingSide = -(this.swingSide || 1); this.swing[i] = { t: 0, dur: a.dur, a, w, hit: new Set(), side: this.swingSide }; Sfx.play('swing'); }
     else if (a.t === 'shoot') {
-      const h = this.pts[i === 0 ? 6 : 4]; fireProj(this, a.proj, h.x, h.y, this.aim, w, i); Sfx.play('shoot'); this.wAng[i] = this.aim - this.dir * .25;
+      const h = this.pts[this.hands[i]]; fireProj(this, a.proj, h.x, h.y, this.aim, w, i); Sfx.play('shoot'); this.wAng[i] = this.aim - this.dir * .25;
     } else if (a.t === 'beam') doBeam(this, { dmg: a.dmg * dmgMult(this, i), knock: a.knock, len: a.len, st: a.st, color: w.color, hand: i });
   }
   updSwing(i, dt) {
@@ -319,7 +328,7 @@ class Fighter {
     if (a.arc < 1) { ang = this.aim; sw.ext = Math.sin(p * Math.PI); }
     else { const sd = sw.side * this.dir; ang = this.aim - sd * a.arc / 2 + sd * a.arc * e; }
     this.wAng[i] = ang;
-    const h = this.pts[i === 0 ? 6 : 4], L = a.reach * this.s * (a.arc < 1 ? .55 + .6 * (sw.ext || 0) : 1);
+    const h = this.pts[this.hands[i]], L = a.reach * this.s * (a.arc < 1 ? .55 + .6 * (sw.ext || 0) : 1);
     meleeHits(this, sw, h.x, h.y, h.x + Math.cos(ang) * L, h.y + Math.sin(ang) * L, a, i);
     if (p >= 1) this.swing[i] = null;
   }
@@ -397,14 +406,22 @@ function applyStatus(o, t, d) {
   const names = { freeze: 'Eingefroren!', stun: 'Betäubt!', shrink: 'Geschrumpft!', grow: 'Riesig!', slow: 'Verlangsamt', burn: 'Brennt!', untouch: 'Unberührbar!', haste: 'Tempo!', float: 'Schwebt!' };
   if (names[t] && t !== 'haste' && t !== 'slow') fxText(o.x, o.y - 95 * o.s, names[t], '#bdf', 15);
 }
+function shieldHit(o) {
+  o.shieldHits--; o.shRegen = 0; o.shieldFlash = .15;
+  if (o.shieldHits <= 0) {
+    o.shieldHits = 0; o.shielding = false; o.shieldCD = SHIELD_CD; o.shieldE = 0; o.st.stun = .8;
+    burst(o.pts[1].x, o.pts[1].y, '#8ef', 24, 420, 5, .7); Sfx.play('boom');
+    fxText(o.x, o.y - 85 * o.s, 'Schild zerstört!', '#8ef', 18);
+  } else o.shieldE = o.shieldHits / 3 * 100;
+}
 function hurt(o, dmg, kx, ky, src, opt = {}) {
   if (!o.alive) return false;
   if (o.st.untouch > 0 && !opt.env) return false;
   if (o.bubble > 0 && !opt.env && !opt.dot) { o.bubble--; ringFx(o.pts[1].x, o.pts[1].y, 50 * o.s, '#9ef'); Sfx.play('shield'); return false; }
   if (o.shielding && !opt.env && !opt.dot && !opt.unblock) {
-    o.shieldE -= dmg * 1.5 + 5; o.vx += kx * .15; o.vy += ky * .1;
+    o.vx += kx * .15; o.vy += ky * .1;
     burst(o.pts[1].x, o.pts[1].y, '#8ef', 6, 220); Sfx.play('shield');
-    if (o.shieldE <= 0) { o.shielding = false; o.shieldE = 0; o.shieldCD = 2.5; o.st.stun = .8; }
+    shieldHit(o);
     return false;
   }
   if (o.crouch && !opt.env) dmg *= .5;
@@ -422,6 +439,7 @@ function hurt(o, dmg, kx, ky, src, opt = {}) {
   if (src && src !== o && src.pts) { o.lastHit = src; o.lastHitT = G.time; }
   if (src && src.mods && src.mods.lifesteal && src.alive) src.hp = Math.min(src.maxHp, src.hp + dmg * src.mods.lifesteal);
   if (G.rules.noHP) o.dmgPct += dmg < 9000 ? dmg : 60; else o.hp -= dmg;
+  if (dmg > 0) o.hpShowT = 2.5;
   if (dmg > 0) {
     if (!opt.dot) { burst(o.pts[1].x, o.pts[1].y, o.color, 6, 260, 4, .4); Sfx.play('hit'); G.shake = Math.min(14, G.shake + dmg / 4); }
     if (Save.data.settings.dmgNums && dmg < 9000) fxText(o.x + rand(-10, 10), o.y - 70 * o.s, G.rules.noHP ? Math.round(o.dmgPct) + '%' : '-' + Math.round(dmg), opt.dot ? '#fa5' : '#fff', opt.dot ? 13 : 18);
@@ -504,7 +522,7 @@ function updProj(p, dt) {
   const ox = p.x, oy = p.y;
   p.x += p.vx * dt; p.y += p.vy * dt;
   p.ang = p.spin ? p.ang + dt * 16 : Math.atan2(p.vy, p.vx);
-  if (p.hook) p.hx = p.owner.pts[6].x, p.hy = p.owner.pts[6].y;
+  if (p.hook) { const hp = p.owner.pts[p.owner.hands[0]]; p.hx = hp.x; p.hy = hp.y; }
   for (const b of G.blocks) {
     if (!solidB(b)) continue;
     if (p.x > b.x - p.r && p.x < b.x + b.w + p.r && p.y > b.y - p.r && p.y < b.y + b.h + p.r) {
@@ -533,7 +551,7 @@ function updProj(p, dt) {
     if (bodyDist(o, p.x, p.y) < p.r + 9 * o.s) {
       if (o.shielding) {
         p.vx *= -1; p.vy *= -1; p.owner = o; p.team = o.team; p.hit = new Set(); p.t = Math.min(p.t, p.life * .5);
-        o.shieldE -= p.dmg; burst(p.x, p.y, '#8ef', 6, 220); Sfx.play('shield'); break;
+        shieldHit(o); burst(p.x, p.y, '#8ef', 6, 220); Sfx.play('shield'); break;
       }
       p.hit.add(o);
       if (p.boom) { explode(p.x, p.y, p.boom, p.dmg, p.owner, p); p.dead = true; return; }
@@ -598,7 +616,7 @@ function doSlam(f, a, M) {
   }
 }
 function doSkill(f, sk, wi) {
-  const a = sk.act, hand = f.pts[wi === 0 ? 6 : 4], ang = f.aim, M = dmgMult(f, wi), w = f.weapons[wi];
+  const a = sk.act, hand = f.pts[f.hands[wi]], ang = f.aim, M = dmgMult(f, wi), w = f.weapons[wi];
   switch (a.k) {
     case 'proj': fireProj(f, a.p, hand.x, hand.y, ang, w, wi); break;
     case 'aoe': doAoe(f, a, M, sk.c); if (a.multi) f.multi = { n: a.multi - 1, t: .15, a, M, c: sk.c }; break;
@@ -633,7 +651,7 @@ function doSkill(f, sk, wi) {
     case 'self': applyStatus(f, a.st, a.d); if (a.st === 'float') f.vy = Math.min(f.vy, -300); break;
     case 'heal': {
       const hs = [f]; if (a.team) for (const o of G.fighters) if (o.alive && o !== f && o.team === f.team && Math.hypot(o.x - f.x, o.y - f.y) < 320) hs.push(o);
-      for (const o of hs) { if (G.rules.noHP) o.dmgPct = Math.max(0, o.dmgPct - a.amt); else o.hp = Math.min(o.maxHp, o.hp + a.amt); fxText(o.x, o.y - 80, '+' + a.amt, '#4f8', 20); burst(o.pts[1].x, o.pts[1].y, '#4f8', 10, 150, 4, .6, -200); }
+      for (const o of hs) { if (G.rules.noHP) o.dmgPct = Math.max(0, o.dmgPct - a.amt); else o.hp = Math.min(o.maxHp, o.hp + a.amt); o.hpShowT = 2.5; fxText(o.x, o.y - 80, '+' + a.amt, '#4f8', 20); burst(o.pts[1].x, o.pts[1].y, '#4f8', 10, 150, 4, .6, -200); }
       break;
     }
     case 'summon': spawnSummon(f, a.what, a.n || 1, M); break;
@@ -649,7 +667,7 @@ function doSkill(f, sk, wi) {
   }
 }
 function doBeam(f, o) {
-  const h = f.pts[o.hand ? 4 : 6], ang = f.aim; let len = o.len || 900;
+  const h = f.pts[f.hands[o.hand ? 1 : 0]], ang = f.aim; let len = o.len || 900;
   for (let d = 0; d < len; d += 8) if (solidAt(h.x + Math.cos(ang) * d, h.y + Math.sin(ang) * d)) { len = d; break; }
   const x2 = h.x + Math.cos(ang) * len, y2 = h.y + Math.sin(ang) * len;
   G.beams.push({ x1: h.x, y1: h.y, x2, y2, t: .18, c: o.color, w: o.w || 8 });
@@ -658,7 +676,7 @@ function doBeam(f, o) {
 
 /* ===== Beschwörungen ===== */
 function spawnSummon(f, what, n, M) {
-  const h = f.pts[6], base = { owner: f, team: f.team, t: 0, M };
+  const h = f.pts[f.hands[0]], base = { owner: f, team: f.team, t: 0, M };
   for (let i = 0; i < n; i++) {
     if (what === 'mine') G.summons.push(Object.assign({ type: 'mine', x: h.x, y: h.y, vx: Math.cos(f.aim) * 350, vy: -250, life: 14, r: 8 }, base));
     else if (what === 'minion') G.summons.push(Object.assign({ type: 'minion', x: f.x + f.dir * (30 + i * 25), y: f.y, vx: 0, vy: -200, life: 12, hp: 25, r: 10, bite: 0 }, base));

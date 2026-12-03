@@ -108,6 +108,14 @@ async fn serve(mut s: TcpStream, path: &str, app: &AppHandle) -> std::io::Result
     s.flush().await
 }
 
+/// Bis zu zwei Spieler-Looks eines beitretenden Geräts (Inhalt prüft der Host).
+fn players(v: &Value) -> Value {
+    match v.as_array() {
+        Some(a) => Value::Array(a.iter().take(2).cloned().collect()),
+        None => Value::Array(vec![]),
+    }
+}
+
 fn short(v: &Value, max: usize, def: &str) -> String {
     v.as_str().unwrap_or(def).chars().take(max).collect()
 }
@@ -156,8 +164,8 @@ async fn ws_conn(ws: WebSocketStream<TcpStream>, st: Arc<Mutex<State>>) {
                     None => {
                         let _ = tx.send(json!({"t": "err", "msg": "Raum nicht gefunden"}).to_string());
                     }
-                    Some(r) if r.clients.len() >= 3 => {
-                        let _ = tx.send(json!({"t": "err", "msg": "Raum ist voll (max. 4 Spieler)"}).to_string());
+                    Some(r) if r.clients.len() >= 15 => {
+                        let _ = tx.send(json!({"t": "err", "msg": "Raum ist voll"}).to_string());
                     }
                     Some(r) => {
                         id = r.next;
@@ -167,7 +175,8 @@ async fn ws_conn(ws: WebSocketStream<TcpStream>, st: Arc<Mutex<State>>) {
                         let _ = tx.send(json!({"t": "joinok", "id": id}).to_string());
                         let _ = r.host.send(
                             json!({"t": "joined", "id": id, "name": short(&v["name"], 16, "Gast"),
-                                   "color": short(&v["color"], 9, "#fff"), "hat": short(&v["hat"], 12, "none")})
+                                   "color": short(&v["color"], 9, "#fff"), "hat": short(&v["hat"], 12, "none"),
+                                   "players": players(&v["players"])})
                             .to_string(),
                         );
                     }

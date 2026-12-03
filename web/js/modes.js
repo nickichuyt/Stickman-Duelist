@@ -2,13 +2,13 @@
 /* ===== Spielmodi ===== */
 const MODIFIERS = [
   { id: 'normal', name: 'Normal', desc: 'Standardregeln.' },
-  { id: 'nohp', name: 'Ohne Lebensleiste', desc: 'Nur Ring-Out zählt. Schaden erhöht den Rückstoß (%).', ico: '💨' },
-  { id: 'onehit', name: 'Instant-KO', desc: 'Jeder Treffer ist sofort tödlich.', ico: '☠️' },
-  { id: 'zerog', name: 'Schwerelos', desc: 'Keine Schwerkraft – frei in alle Richtungen schweben.', ico: '🪐' },
-  { id: 'shields', name: 'Schildstart', desc: 'Alle starten mit aktiver Energieblase (3 Treffer).', ico: '🛡️' },
-  { id: 'double', name: 'Double Trouble', desc: 'Jeder kämpft mit zwei Waffen gleichzeitig.', ico: '⚔️' },
-  { id: 'giant', name: 'Riesenkampf', desc: 'Alle Kämpfer sind riesig.', ico: '🦣' },
-  { id: 'turbo', name: 'Turbo', desc: 'Schneller laufen, kürzere Abklingzeiten.', ico: '⚡' }
+  { id: 'nohp', name: 'Ohne Lebensleiste', desc: 'Nur Ring-Out zählt. Schaden erhöht den Rückstoß (%).', ico: 'wave' },
+  { id: 'onehit', name: 'Instant-KO', desc: 'Jeder Treffer ist sofort tödlich.', ico: 'skull' },
+  { id: 'zerog', name: 'Schwerelos', desc: 'Keine Schwerkraft – frei in alle Richtungen schweben.', ico: 'grav' },
+  { id: 'shields', name: 'Schildstart', desc: 'Alle starten mit aktiver Energieblase (3 Treffer).', ico: 'shield' },
+  { id: 'double', name: 'Double Trouble', desc: 'Jeder kämpft mit zwei Waffen gleichzeitig.', ico: 'swords' },
+  { id: 'giant', name: 'Riesenkampf', desc: 'Alle Kämpfer sind riesig.', ico: 'boss' },
+  { id: 'turbo', name: 'Turbo', desc: 'Schneller laufen, kürzere Abklingzeiten.', ico: 'bolt' }
 ];
 const CPU_COLORS = ['#e0e0e0', '#ff9a3c', '#ff5b5b', '#9be15d', '#ff7ad9', '#7ad9ff', '#c9a227'];
 const BOSS_NAMES = ['Grobian', 'Hackebeil', 'Donnerfaust', 'Schattenfürst', 'Eisenkiefer', 'Feuerzahn', 'Knochenbrecher', 'Sturmriese'];
@@ -28,7 +28,8 @@ function slotWeapons(slot, rules) {
 }
 function makeFighter(slot, pos, rules, extra = {}) {
   const human = slot.type === 'human';
-  const prof = slot.profile != null ? (slot.lanProfile || Save.data.profiles[slot.profile]) : slot.lanProfile;
+  const prof = slot.look || slot.lanProfile || (slot.profile != null ? Save.data.profiles[slot.profile] : null);
+  if (!slot.weapon && prof && prof.weapon) slot = Object.assign({}, slot, { weapon: prof.weapon });
   const ws = slotWeapons(slot, rules);
   const up = human && Save.data.settings.upgrades;
   const wLv = ws.map(id => up ? wLevel(id) : 0);
@@ -38,15 +39,25 @@ function makeFighter(slot, pos, rules, extra = {}) {
     x: pos[0], y: pos[1] - 36 * sEff - 1,
     name: slot.name || (prof ? prof.name : 'CPU ' + ((slot.idx || 0) + 1)), color: slot.color || (prof ? prof.color : CPU_COLORS[(slot.idx || 0) % CPU_COLORS.length]),
     hat: slot.hat || (prof ? prof.hat : 'none'), team: slot.team,
+    color2: prof ? prof.color2 : undefined, lefty: prof ? !!prof.lefty : false,
     ctrl: human ? new Controller(slot.scheme) : null, ai: slot.type === 'cpu' ? (slot.ai || Save.data.settings.cpu) : 0,
     human, lanId: slot.type === 'lan' ? slot.lanId : undefined, weapons: ws, wLv, mastery, bubble: rules.shieldStart ? 3 : 0, slot
   }, extra));
   if (human || slot.type === 'lan') f.tag = f.name;
   return f;
 }
+/* Liefert n Startpunkte – bei mehr Kämpfern als Startpunkten (SuperLAN) werden weitere auf den Plattformen verteilt */
+function spawnsFor(m, n) {
+  const base = shuffle(m.spawns.slice()); if (n <= base.length) return base;
+  const plats = m.blocks.filter(b => (b.t === 'solid' || b.t === 'ice') && b.w >= 80 && b.y > 80 && b.y < m.h - 20 &&
+    !m.blocks.some(o => o !== b && SOLID[o.t] && o.x < b.x + b.w && o.x + o.w > b.x && o.y < b.y && o.y + o.h > b.y - 110));
+  const extra = [], need = n - base.length, total = plats.reduce((a, b) => a + b.w, 0) || 1;
+  for (const b of plats) { const k = Math.max(1, Math.round(need * b.w / total) + 1); for (let i = 0; i < k; i++) extra.push([b.x + b.w * (i + 1) / (k + 1), b.y]); }
+  return base.concat(shuffle(extra)).slice(0, Math.max(n, base.length));
+}
 function resetWorld() { G.projs = []; G.parts = []; G.beams = []; G.summons = []; G.texts = []; }
 function reviveF(f, pos) {
-  f.alive = true; f.hp = f.maxHp; f.dmgPct = 0; f.st = {}; f.vx = f.vy = 0; f.deadT = 0; f.shieldE = 100; f.slam = null; f.multi = null; f.swing = [null, null];
+  f.alive = true; f.hp = f.maxHp; f.dmgPct = 0; f.st = {}; f.vx = f.vy = 0; f.deadT = 0; f.shieldE = 100; f.shieldHits = 3; f.shieldCD = 0; f.charging = false; f.chargeLock = false; f.slam = null; f.multi = null; f.swing = [null, null];
   f.x = pos[0]; f.y = pos[1] - 36 * f.s - 1; f.lastHit = null; f.onGround = false; f.charging = false;
   f.pose(); for (const p of f.pts) { p.x = p.px = p.tx; p.y = p.py = p.ty; }
 }
@@ -70,7 +81,7 @@ class BattleMode {
   pickMap() { const c = this.cfg; if (c.map === 'random') return pick(c.pool || BATTLE_MAPS); return c.map; }
   newRound() {
     this.round++; resetWorld(); loadMap(this.pickMap());
-    const sp = shuffle(G.map.spawns.slice());
+    const sp = spawnsFor(G.map, this.cfg.slots.length);
     G.fighters = this.cfg.slots.map((s, i) => { s.idx = i; return makeFighter(s, sp[i % sp.length], this.rules); });
     this.countdown = 2.2; this.banner = { txt: 'Runde ' + this.round, t: 1.4 }; this.endT = null;
     if (Net.role === 'host') Net.sendMap();
@@ -101,12 +112,13 @@ class BattleMode {
   }
   hudText() {
     const teams = [...new Set(this.cfg.slots.map(s => s.team))];
+    if (teams.length > 4) return 'Runde ' + this.round + ' · Übrig: ' + G.fighters.filter(f => f.alive).length + '/' + G.fighters.length + ' · Ziel ' + this.target + ' Siege';
     return (this.rules.mod !== 'normal' ? (MODIFIERS.find(m => m.id === this.rules.mod) || {}).name + ' · ' : '') + teams.map(t => TEAM_NAMES[t] + ': ' + (this.score[t] || 0)).join('  ·  ') + '   (Ziel ' + this.target + ')';
   }
   onKill(v, k) {
     if (k && k.human) {
       this.kos++; const id = k.weapons[0].id; Save.data.mastery[id] = (Save.data.mastery[id] || 0) + 1;
-      if (Save.data.mastery[id] === 25) toast('🏅 Meisterschaft freigeschaltet: ' + k.weapons[0].name);
+      if (Save.data.mastery[id] === 25) toast('Meisterschaft freigeschaltet: ' + k.weapons[0].name, 'trophy');
       Save.data.stats.kos++;
     }
   }
@@ -164,7 +176,7 @@ class SurvivalMode {
   }
   afterPick() { this.picking = false; this.nextWave(); }
   onKill(v, k) {
-    if (v.team === 1) { this.kills++; if (k && k.human) { this.streak++; if (this.streak % 5 === 0) { addCoins(5); toast('🔥 Killstreak ' + this.streak + '! +5 Münzen'); } } }
+    if (v.team === 1) { this.kills++; if (k && k.human) { this.streak++; if (this.streak % 5 === 0) { addCoins(5); toast('Killstreak ' + this.streak + '! +5 Münzen', 'coin'); } } }
     else this.streak = 0;
   }
   aiGoal(f) {
@@ -182,7 +194,7 @@ class SurvivalMode {
     setTimeout(() => {
       G.paused = true; const best = Save.data.survBest, a = this.cfg.arena; const rec = this.wave > (best[a] || 0); if (rec) best[a] = this.wave;
       const rw = { coins: this.wave * 8 + this.kills, xp: this.wave * 10 }; addCoins(rw.coins); addXP(rw.xp);
-      showResults({ title: 'Game Over – Welle ' + this.wave, sub: why + ' · Kills: ' + this.kills + (rec ? ' · 🏆 Neuer Rekord!' : ''), rw, again: () => startGame(new SurvivalMode(this.cfg)), againLabel: 'Nochmal' });
+      showResults({ title: 'Game Over – Welle ' + this.wave, sub: why + ' · Kills: ' + this.kills + (rec ? ' · Neuer Rekord!' : ''), rw, again: () => startGame(new SurvivalMode(this.cfg)), againLabel: 'Nochmal' });
     }, 1500);
   }
 }
@@ -218,14 +230,14 @@ class BossMode {
       case 'bombs': for (let i = 0; i < 6; i++) G.projs.push(Object.assign(PR({ spd: 0, dmg: 18, g: 1, shape: 'bomb', r: 10, boom: 100, fuse: 3, bounce: 2, life: 4 }), { x: p.x + (i - 2.5) * 90, y: -60 - i * 40, vx: rand(-40, 40), vy: 100, owner: b, team: 1, t: 0, hit: new Set(), ang: 0, color: '#222' })); break;
       case 'charge': b.st.dash = .5; b.dashA = { dmg: 24, hit: new Set(), M: 1, c: '#f33' }; b.vx = Math.sign(p.x - b.x) * 1300; b.vy = -200; break;
       case 'summon': spawnSummon(b, 'minion', 2, 1); break;
-      case 'snipe': fireProj(b, PR({ spd: 1200, dmg: 12, knock: 400, shape: 'plasma', r: 9, color: '#f44', n: 3, spread: .3 }), b.pts[6].x, b.pts[6].y, b.aim, null, 0); Sfx.play('shoot'); break;
+      case 'snipe': fireProj(b, PR({ spd: 1200, dmg: 12, knock: 400, shape: 'plasma', r: 9, color: '#f44', n: 3, spread: .3 }), b.pts[b.hands[0]].x, b.pts[b.hands[0]].y, b.aim, null, 0); Sfx.play('shoot'); break;
     }
   }
   revive() { addCoins(-30); reviveF(this.player, G.map.spawns[0]); this.player.st.untouch = 2; this.done = false; this.countdown = 1.5; G.paused = false; }
   win() {
     G.paused = true;
     const rw = { coins: 40 + this.ch * 10, xp: 60 }; const bs = Save.data.boss; let sub = '';
-    bs.fight++; if (bs.fight >= 5) { bs.fight = 0; bs.chapter++; rw.coins += 150; sub = '🏆 Kapitel ' + (bs.chapter - 1) + ' abgeschlossen! +150 Bonus-Münzen'; }
+    bs.fight++; if (bs.fight >= 5) { bs.fight = 0; bs.chapter++; rw.coins += 150; sub = 'Kapitel ' + (bs.chapter - 1) + ' abgeschlossen! +150 Bonus-Münzen'; }
     addCoins(rw.coins); addXP(rw.xp); Save.save();
     showResults({ title: 'Boss besiegt!', sub, rw, again: () => startGame(new BossMode(this.cfg)), againLabel: 'Nächster Kampf' });
   }
@@ -282,7 +294,7 @@ class SoccerMode {
     if (b.y < f.y - 120 && Math.abs(b.x - f.x) < 120) f.aiWantJump = .6;
     return { x: b.x - dir * 25, y: b.y, exact: true, atk: d < 95, range: 90, aim: Math.atan2(-.45, dir) };
   }
-  hudText() { const t = Math.max(0, Math.ceil(this.timer)); return `⚽ ${TEAM_NAMES[0]} ${this.score[0]} : ${this.score[1]} ${TEAM_NAMES[1]}   ·   ${t > 0 ? Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0') : 'Golden Goal!'}`; }
+  hudText() { const t = Math.max(0, Math.ceil(this.timer)); return `${TEAM_NAMES[0]} ${this.score[0]} : ${this.score[1]} ${TEAM_NAMES[1]}   ·   ${t > 0 ? Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0') : 'Golden Goal!'}`; }
   drawWorld(c) {
     for (const [i, g] of G.map.goals.entries()) {
       c.strokeStyle = '#fff'; c.lineWidth = 4; c.strokeRect(g.x, g.y, g.w, g.h);
@@ -316,10 +328,10 @@ class MetroMode {
   }
   aiGoal(f) { return { x: f.x + 600, y: f.y, exact: true }; }
   aiExtra(f, mx) {
-    for (const b of G.blocks) if ((b.t === 'spike' || b.t === 'brake' || (b.t === 'solid' && b.h === 44)) && b.x + b.w > f.x - 10 && b.x - f.x < 90 + Math.abs(f.vx) * .18 && Math.abs(b.y + b.h - (f.y + 36)) < 30) { f.aiWantJump = .4; break; }
+    for (const b of G.blocks) if ((b.t === 'spike' || b.t === 'brake' || (b.t === 'solid' && b.h === 44)) && b.x + b.w > f.x - 10 && b.x - f.x < 70 + Math.abs(f.vx) * .5 && Math.abs(b.y + b.h - (f.y + 36)) < 30) { f.aiWantJump = .4; break; }
     return mx;
   }
-  hudText() { const lead = Math.max(...G.fighters.map(f => f.x)); return '🚇 Metro Surfer · Ziel: ' + Math.round(G.map.finish / 10) + ' m · Führung: ' + Math.round(Math.min(lead, G.map.finish) / 10) + ' m'; }
+  hudText() { const lead = Math.max(...G.fighters.map(f => f.x)); return 'Metro Surfer · Ziel: ' + Math.round(G.map.finish / 10) + ' m · Führung: ' + Math.round(Math.min(lead, G.map.finish) / 10) + ' m'; }
 }
 const TETRO = [[[0, 0], [1, 0], [2, 0], [3, 0]], [[0, 0], [1, 0], [0, 1], [1, 1]], [[0, 0], [1, 0], [2, 0], [1, 1]], [[0, 0], [0, 1], [0, 2], [1, 2]], [[1, 0], [1, 1], [1, 2], [0, 2]], [[1, 0], [2, 0], [0, 1], [1, 1]], [[0, 0], [1, 0], [1, 1], [2, 1]]];
 const TETRO_COL = ['#4dd', '#ee4', '#a4e', '#e94', '#48e', '#4d4', '#e44'];
@@ -376,7 +388,7 @@ class TetriskMode {
     for (const b of G.blocks) if (b.t === 'falling' && b.y < f.y && f.y - b.y < 450 && Math.abs(b.x + 25 - f.x) < 70) { return f.x < b.x + 25 ? -1 : 1; }
     return mx;
   }
-  hudText() { return '🧱 Tetrisk · Weiche den fallenden Relikten aus! Letzter gewinnt.'; }
+  hudText() { return 'Tetrisk · Weiche den fallenden Relikten aus! Letzter gewinnt.'; }
 }
 class LavaRiseMode {
   constructor(cfg) { this.cfg = cfg; this.rules = defRules('normal'); this.rules.zeroG = false; this.rules.instantKO = true; this.physics = Save.data.settings.physics; this.title = 'Lavaflut'; }
@@ -402,7 +414,7 @@ class LavaRiseMode {
     if (best) { if (f.onGround && f.x > best.x - 40 && f.x < best.x + best.w + 40) f.aiWantJump = 1; return Math.abs(best.x + best.w / 2 - f.x) > 20 ? Math.sign(best.x + best.w / 2 - f.x) : 0; }
     return mx;
   }
-  hudText() { return '🌋 Lavaflut · Klettere nach oben – Letzter gewinnt!'; }
+  hudText() { return 'Lavaflut · Klettere nach oben – Letzter gewinnt!'; }
 }
 class KingMode {
   constructor(cfg) { this.cfg = cfg; this.rules = defRules('normal'); this.physics = Save.data.settings.physics; this.title = 'Gipfelsturm'; this.target = 25; }
@@ -429,14 +441,14 @@ class KingMode {
   }
   aiGoal(f) { if (nearestEnemy(f, 160)) return null; const z = this.zone; return { x: z.x + z.w / 2 + ((f.id * 37) % 120 - 60), y: z.y + 100, exact: true }; }
   drawWorld(c) { const z = this.zone; c.fillStyle = (this.owner != null ? TEAM_COLORS[this.owner] : '#ffffff') + '33'; c.fillRect(z.x, z.y, z.w, z.h); c.strokeStyle = this.owner != null ? TEAM_COLORS[this.owner] : '#fff'; c.setLineDash([10, 8]); c.lineWidth = 3; c.strokeRect(z.x, z.y, z.w, z.h); c.setLineDash([]); }
-  hudText() { const teams = [...new Set(G.fighters.map(f => f.team))]; return '⛰️ Gipfelsturm · ' + teams.map(t => TEAM_NAMES[t] + ': ' + Math.floor(this.pts[t] || 0)).join(' · ') + ' (Ziel ' + this.target + ')'; }
+  hudText() { const teams = [...new Set(G.fighters.map(f => f.team))]; return 'Gipfelsturm · ' + teams.map(t => TEAM_NAMES[t] + ': ' + Math.floor(this.pts[t] || 0)).join(' · ') + ' (Ziel ' + this.target + ')'; }
 }
 const SUMO_MAP = MAP('Sumo-Ring', 'sunset', [B(520, 600, 560, 60)], [], [[600, 600], [1000, 600], [720, 600], [880, 600]]);
 const MINIGAMES = [
-  { id: 'soccer', name: 'Fußball', ico: '⚽', desc: 'Schieß den Ball ins gegnerische Tor. Erster bis 5 gewinnt. Optional mit Stachelball.', make: cfg => new SoccerMode(cfg), teams: true },
-  { id: 'metro', name: 'Metro Surfer', ico: '🚇', desc: 'Vier-Bahnen-Rennen mit Beschleunigungs- und Bremspads. Spring über Hürden!', make: cfg => new MetroMode(cfg) },
-  { id: 'tetrisk', name: 'Tetrisk', ico: '🧱', desc: 'Kämpfe unter herabfallenden Relikt-Blöcken. Wer zerquetscht wird, verliert Leben.', make: cfg => new TetriskMode(cfg) },
-  { id: 'lava', name: 'Lavaflut', ico: '🌋', desc: 'Die Lava steigt unaufhaltsam. Klettere und stoß die anderen hinunter.', make: cfg => new LavaRiseMode(cfg) },
-  { id: 'king', name: 'Gipfelsturm', ico: '⛰️', desc: 'Halte die Gipfelzone allein besetzt. Wer zuerst 25 Sekunden hat, gewinnt.', make: cfg => new KingMode(cfg) },
-  { id: 'sumo', name: 'Sumo-Ring', ico: '🥊', desc: 'Boxhandschuhe, keine Lebensleiste – nur Ring-Out zählt.', make: cfg => new BattleMode(Object.assign({}, cfg, { map: SUMO_MAP, rules: makeRules({ gravity: true, instantKO: true, shield: Save.data.settings.shield }, 'nohp'), rounds: 3, title: 'Sumo', slots: cfg.slots.map((s, i) => Object.assign(s, { weapon: 'boxing', team: i })) })) }
+  { id: 'soccer', name: 'Fußball', ico: 'ball', desc: 'Schieß den Ball ins gegnerische Tor. Erster bis 5 gewinnt. Optional mit Stachelball.', make: cfg => new SoccerMode(cfg), teams: true },
+  { id: 'metro', name: 'Metro Surfer', ico: 'arrowpad', desc: 'Vier-Bahnen-Rennen mit Beschleunigungs- und Bremspads. Spring über Hürden!', make: cfg => new MetroMode(cfg) },
+  { id: 'tetrisk', name: 'Tetrisk', ico: 'layers', desc: 'Kämpfe unter herabfallenden Relikt-Blöcken. Wer zerquetscht wird, verliert Leben.', make: cfg => new TetriskMode(cfg) },
+  { id: 'lava', name: 'Lavaflut', ico: 'lava', desc: 'Die Lava steigt unaufhaltsam. Klettere und stoß die anderen hinunter.', make: cfg => new LavaRiseMode(cfg) },
+  { id: 'king', name: 'Gipfelsturm', ico: 'flag', desc: 'Halte die Gipfelzone allein besetzt. Wer zuerst 25 Sekunden hat, gewinnt.', make: cfg => new KingMode(cfg) },
+  { id: 'sumo', name: 'Sumo-Ring', ico: 'hand', desc: 'Boxhandschuhe, keine Lebensleiste – nur Ring-Out zählt.', make: cfg => new BattleMode(Object.assign({}, cfg, { map: SUMO_MAP, rules: makeRules({ gravity: true, instantKO: true, shield: Save.data.settings.shield }, 'nohp'), rounds: 3, title: 'Sumo', slots: cfg.slots.map((s, i) => Object.assign(s, { weapon: 'boxing', team: i })) })) }
 ];

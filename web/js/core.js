@@ -46,10 +46,11 @@ const Save = {
       unlocked: [], wlv: {}, mastery: {}, masteryOn: {},
       hats: ['none', 'cap'], bgs: ['auto'], bg: 'auto',
       profiles: [
-        { name: 'Spieler 1', color: '#3fa9ff', hat: 'none' },
-        { name: 'Spieler 2', color: '#ff4b5c', hat: 'none' },
-        { name: 'Spieler 3', color: '#4bdc6a', hat: 'none' },
-        { name: 'Spieler 4', color: '#c56bff', hat: 'none' }],
+        { name: 'Spieler 1', color: '#3fa9ff', color2: '#3fa9ff', hat: 'none', lefty: false, weapon: 'random' },
+        { name: 'Spieler 2', color: '#ff4b5c', color2: '#ff4b5c', hat: 'none', lefty: false, weapon: 'random' },
+        { name: 'Spieler 3', color: '#4bdc6a', color2: '#4bdc6a', hat: 'none', lefty: false, weapon: 'random' },
+        { name: 'Spieler 4', color: '#ffd34b', color2: '#ffd34b', hat: 'none', lefty: false, weapon: 'random' }],
+      nameChanges: 0, dailySeen: '',
       maps: [],
       settings: { volume: .5, gravity: true, instantKO: true, shield: true, physics: 'modern', upgrades: true, cpu: 2, dmgNums: true },
       boss: { chapter: 1, fight: 0 }, stats: { wins: 0, kos: 0, games: 0 }, survBest: [0, 0, 0]
@@ -60,6 +61,7 @@ const Save = {
     const def = this.def();
     this.data = Object.assign(def, d || {});
     this.data.settings = Object.assign(this.def().settings, (d && d.settings) || {});
+    this.data.profiles.forEach((p, i) => { const df = this.def().profiles[i]; for (const k in df) if (p[k] == null) p[k] = k === 'color2' ? p.color : df[k]; });
     for (const w of WEAPONS) if (w.price === 0 && !this.data.unlocked.includes(w.id)) this.data.unlocked.push(w.id);
     this.save();
   },
@@ -71,22 +73,32 @@ function addXP(n) {
   const d = Save.data; d.xp += Math.round(n);
   while (d.xp >= xpNeed(d.level)) {
     d.xp -= xpNeed(d.level); d.level++;
-    toast('⭐ Level ' + d.level + ' erreicht! +25 Münzen' + (d.level === 12 ? ' – Boss-Modus freigeschaltet!' : ''));
+    toast('Level ' + d.level + ' erreicht! +25 Münzen' + (d.level === 12 ? ' – Boss-Kampf freigeschaltet!' : ''), 'star');
     d.coins += 25; Sfx.play('coin');
   }
   Save.save();
 }
 function addCoins(n) { Save.data.coins += Math.round(n); Save.save(); }
-function dailyBonus() {
-  const d = Save.data, t = todayStr(); if (d.lastLogin === t) return;
+/* Tägliche Belohnungen: 5-Tage-Serie, wird im Dialog abgeholt (keine Werbung) */
+const DAILY = [{ coins: 50 }, { coins: 100 }, { weapon: 'soap', alt: 150 }, { coins: 150 }, { weapon: 'plasma', alt: 250 }];
+function dailyState() {
+  const d = Save.data, t = todayStr();
+  if (d.lastLogin === t) return { claimable: false, day: d.streak || 1 };
   const y = new Date(); y.setDate(y.getDate() - 1);
-  d.streak = d.lastLogin === todayStr(y) ? (d.streak % 3) + 1 : 1;
-  d.lastLogin = t; const c = [50, 100, 150][d.streak - 1]; addCoins(c);
-  setTimeout(() => toast(`🎁 Täglicher Login-Bonus (Tag ${d.streak}/3): +${c} Münzen`, 4000), 700);
+  return { claimable: true, day: d.lastLogin === todayStr(y) ? (d.streak % 5) + 1 : 1 };
 }
-function toast(msg, ms = 2800) {
-  const t = el('div', { class: 'toast' }, msg); $('#toasts').append(t);
-  setTimeout(() => t.remove(), ms);
+function claimDaily() {
+  const st = dailyState(); if (!st.claimable) return null;
+  const d = Save.data; d.streak = st.day; d.lastLogin = todayStr();
+  const r = DAILY[st.day - 1]; let txt;
+  if (r.weapon && !d.unlocked.includes(r.weapon)) { d.unlocked.push(r.weapon); txt = 'Neue Waffe: ' + WMAP[r.weapon].name; }
+  else { const c = r.coins || r.alt; d.coins += c; txt = '+' + c + ' Münzen'; }
+  Save.save(); Sfx.play('coin'); return txt;
+}
+function toast(msg, icon, ms = 2800) {
+  if (typeof icon === 'number') { ms = icon; icon = null; }
+  const t = el('div', { class: 'toast' }, icon && window.ICON ? el('span', { class: 'ti', html: ICON(icon, 20) }) : null, el('span', {}, msg));
+  $('#toasts').append(t); setTimeout(() => t.remove(), ms);
 }
 
 /* ===== Eingabe ===== */
@@ -111,26 +123,32 @@ const SCHEMES = {
   pad2: { type: 'pad', index: 1, name: 'Gamepad 2 (Stick, Flick = Skill)' },
   pad3: { type: 'pad', index: 2, name: 'Gamepad 3 (Stick, Flick = Skill)' },
   pad4: { type: 'pad', index: 3, name: 'Gamepad 4 (Stick, Flick = Skill)' },
-  touch: { type: 'touch', name: 'Touch: Ein-Joystick (Flick = Skill)' }
+  touch: { type: 'touch', zone: 'all', name: 'Touch: Ein-Joystick (Flick = Skill)' },
+  touchL: { type: 'touch', zone: 'L', name: 'Touch links (2 Spieler am Handy)' },
+  touchR: { type: 'touch', zone: 'R', name: 'Touch rechts (2 Spieler am Handy)' }
 };
 const isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
-const TJ = { active: false, id: null, ox: 0, oy: 0, x: 0, y: 0, px: 0, py: 0 };
+const mkJoy = () => ({ active: false, id: null, ox: 0, oy: 0, x: 0, y: 0 });
+const TJS = { all: mkJoy(), L: mkJoy(), R: mkJoy() };
+const TJ = TJS.all;
+let touchSplit = false;   // true, wenn zwei Spieler je eine Bildschirmhälfte nutzen
 function initTouch(cv) {
   cv.addEventListener('touchstart', e => {
     if (!G.running) return;
-    for (const t of e.changedTouches) if (TJ.id === null) {
-      TJ.id = t.identifier; TJ.ox = t.clientX; TJ.oy = t.clientY; TJ.px = t.clientX; TJ.py = t.clientY; TJ.active = true; TJ.x = TJ.y = 0;
+    for (const t of e.changedTouches) {
+      const z = touchSplit ? (t.clientX < innerWidth / 2 ? TJS.L : TJS.R) : TJS.all;
+      if (z.id === null) { z.id = t.identifier; z.ox = t.clientX; z.oy = t.clientY; z.active = true; z.x = z.y = 0; }
     }
     e.preventDefault();
   }, { passive: false });
   cv.addEventListener('touchmove', e => {
-    for (const t of e.changedTouches) if (t.identifier === TJ.id) {
-      let dx = (t.clientX - TJ.ox) / 60, dy = (t.clientY - TJ.oy) / 60; const m = Math.hypot(dx, dy);
-      if (m > 1) { dx /= m; dy /= m; } TJ.x = dx; TJ.y = dy; TJ.px = t.clientX; TJ.py = t.clientY;
+    for (const t of e.changedTouches) for (const z of Object.values(TJS)) if (t.identifier === z.id) {
+      let dx = (t.clientX - z.ox) / 60, dy = (t.clientY - z.oy) / 60; const m = Math.hypot(dx, dy);
+      if (m > 1) { dx /= m; dy /= m; } z.x = dx; z.y = dy;
     }
     e.preventDefault();
   }, { passive: false });
-  const end = e => { for (const t of e.changedTouches) if (t.identifier === TJ.id) { TJ.id = null; TJ.active = false; TJ.x = TJ.y = 0; } };
+  const end = e => { for (const t of e.changedTouches) for (const z of Object.values(TJS)) if (t.identifier === z.id) { z.id = null; z.active = false; z.x = z.y = 0; } };
   cv.addEventListener('touchend', end); cv.addEventListener('touchcancel', end);
 }
 const anyKey = arr => arr.some(k => Keys[k]);
@@ -152,7 +170,7 @@ class Controller {
         atk = b(2) || b(7); skl = b(1) || b(3) || b(6);
       }
     } else if (s.type === 'touch') {
-      x = TJ.x; y = TJ.y; atk = TJ.active && Math.hypot(x, y) > .45;
+      const z = TJS[s.zone || 'all']; x = z.x; y = z.y; atk = z.active && Math.hypot(x, y) > .45;
     }
     const m = Math.min(1, Math.hypot(x, y)); let flick = null;
     if (s.type !== 'kb') { // Flick: schnelles Ausschlagen + Loslassen
@@ -189,7 +207,7 @@ const Sfx = {
     s.connect(f); f.connect(g); g.connect(this.master); s.start(t); s.stop(t + dur);
   },
   play(n) {
-    if (!this.ctx || !Save.data) return;
+    if (!this.ctx || !Save.data || (window.G && G.mode && G.mode.demo)) return;
     const now = performance.now(); if (this.last[n] && now - this.last[n] < 35) return; this.last[n] = now;
     this.master.gain.value = Save.data.settings.volume;
     try {

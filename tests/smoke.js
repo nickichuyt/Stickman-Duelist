@@ -31,11 +31,11 @@ const { chromium } = require('playwright-core');
   for (const mg of MINIGAMES_IDS = ['soccer','metro','tetrisk','lava','king','sumo']) await run('mini_'+mg, `startGame(MINIGAMES.find(m=>m.id==='${mg}').make({slots:[0,1,2,3].map(i=>({type:'cpu',team:i,ai:3,weapon:'random'})),spiky:true}));`, 40);
   await run('octo', `startGame(new BattleMode({slots:[0,1,2,3].map(i=>({type:'cpu',team:i,ai:2,weapon:'random'})),map:HAND_MAPS[7],rules:makeRules({instantKO:false},'normal'),rounds:9}));`, 40);
   // Menüs durchklicken
-  for (const fn of ['showMain()','showBattleSetup({})','showSurvival()','showBoss()','showMinigames()','showMiniSetup(MINIGAMES[0])','showModifiers()','showLAN()','showArsenal("special")','showCustomize()','showSettings()']) {
-    await p.evaluate(c => { G.running=false; eval(c); }, fn); await p.waitForTimeout(150);
+  for (const fn of ['showMain()','showSetup({kind:"battle",humans:2})','showSetup({kind:"survival"})','showSetup({kind:"boss"})','showMinigames()','showSetup({kind:"mini",mini:"soccer"})','showModes()','showLAN(4)','showLAN(16)','showShop("weapons")','showShop("heads")','showShop("bgs")','showSettings()','showDaily()','showUsername()','showRecords()']) {
+    await p.evaluate(c => { closeModal(); eval(c); }, fn); await p.waitForTimeout(150);
   }
   await p.screenshot({ path: 'tests/settings.png' });
-  await p.evaluate(() => showBattleSetup({})); await p.waitForTimeout(200); await p.screenshot({ path: 'tests/setup.png', fullPage: true });
+  await p.evaluate(() => { closeModal(); showSetup({ kind: 'battle', humans: 1 }); }); await p.waitForTimeout(200); await p.screenshot({ path: 'tests/setup.png' });
   await p.evaluate(() => Editor.open()); await p.waitForTimeout(300); await p.screenshot({ path: 'tests/editor.png' });
   console.log('ERRORS', errs.length); errs.slice(0, 20).forEach(e => console.log(e));
   await b.close();

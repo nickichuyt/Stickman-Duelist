@@ -12,6 +12,10 @@ function resizeCv() {
 }
 function camera() {
   const m = G.map, cw = R.cv.width, ch = R.cv.height;
+  if (Editor.active) {   // Editor: freie Kamera (Zoom + Verschieben)
+    const z = Editor.cam; R.sc = Math.min(cw / 1700, ch / 1000) * z.z;
+    R.ox = cw / 2 - z.x * R.sc; R.oy = ch / 2 - z.y * R.sc; return;
+  }
   const vw = m.follow ? 1600 : m.w, vh = m.h;
   R.sc = Math.min(cw / vw, ch / vh) * (m.follow ? 1 : .97);
   if (m.follow) {
@@ -27,10 +31,11 @@ function render() {
   camera();
   c.setTransform(1, 0, 0, 1, 0, 0);
   const th = G.theme || THEMES.sky;
-  const gr = c.createLinearGradient(0, 0, 0, R.cv.height); gr.addColorStop(0, th.sky[0]); gr.addColorStop(1, th.sky[1]);
+  const gr = c.createLinearGradient(0, 0, 0, R.cv.height);
+  if (Editor.active) { gr.addColorStop(0, '#a9dcff'); gr.addColorStop(1, '#d6efff'); } else { gr.addColorStop(0, th.sky[0]); gr.addColorStop(1, th.sky[1]); }
   c.fillStyle = gr; c.fillRect(0, 0, R.cv.width, R.cv.height);
   c.setTransform(R.sc, 0, 0, R.sc, R.ox, R.oy);
-  drawDeco(c, th);
+  if (!Editor.active) drawDeco(c, th);
   drawLiquids(c, true);
   drawBlocks(c, th);
   if (G.mode && G.mode.drawWorld) G.mode.drawWorld(c);
@@ -197,14 +202,15 @@ function drawFighter(c, f) {
   c.moveTo(P[0].x, P[0].y); c.lineTo(P[1].x, P[1].y);
   c.stroke(); c.shadowBlur = 0;
   // Kopf
-  c.fillStyle = col; c.beginPath(); c.arc(P[0].x, P[0].y, 10.5 * s, 0, TAU); c.fill();
+  c.fillStyle = st.freeze > 0 ? '#9df' : (f.color2 || col); c.beginPath(); c.arc(P[0].x, P[0].y, 10.5 * s, 0, TAU); c.fill();
   if (f.alive) { c.fillStyle = '#111'; c.beginPath(); c.arc(P[0].x + f.dir * 4 * s, P[0].y - 1.5 * s, 2.2 * s, 0, TAU); c.fill(); }
   else { c.strokeStyle = '#111'; c.lineWidth = 1.5 * s; const ex = P[0].x + f.dir * 4 * s, ey = P[0].y - 2 * s; c.beginPath(); c.moveTo(ex - 2.5 * s, ey - 2.5 * s); c.lineTo(ex + 2.5 * s, ey + 2.5 * s); c.moveTo(ex + 2.5 * s, ey - 2.5 * s); c.lineTo(ex - 2.5 * s, ey + 2.5 * s); c.stroke(); }
   if (f.zombie) { c.fillStyle = '#3a5a2a'; c.fillRect(P[0].x - 6 * s, P[0].y + 3 * s, 12 * s, 2 * s); }
   drawHat(c, f.hat, P[0].x, P[0].y, s, f.dir);
   if (f.alive) for (let i = 0; i < 2; i++) drawWeapon(c, f, i);
   if (f.alive && f.shielding) {
-    const sc = master ? f.weapons[0].color : '#7fd8ff', r = 50 * s;
+    const hits = f.shieldHits == null ? 3 : f.shieldHits;
+    const sc = f.shieldFlash > 0 ? '#ffffff' : (master ? f.weapons[0].color : (hits >= 3 ? '#7fd8ff' : hits === 2 ? '#ffd34b' : '#ff6b6b')), r = (26 + hits * 8) * s;
     const g = c.createRadialGradient(P[1].x, P[1].y, r * .3, P[1].x, P[1].y, r); g.addColorStop(0, sc + '00'); g.addColorStop(1, sc + 'aa');
     c.fillStyle = g; c.beginPath(); c.arc(P[1].x, P[1].y + 4 * s, r, 0, TAU); c.fill();
     c.strokeStyle = sc; c.lineWidth = 2; c.beginPath(); c.arc(P[1].x, P[1].y + 4 * s, r, 0, TAU); c.stroke();
@@ -216,17 +222,38 @@ function drawFighter(c, f) {
   if (f.alive && st.float > 0 && st.stun > 0) { c.strokeStyle = '#bdf'; c.lineWidth = 3; c.beginPath(); c.arc(P[1].x, P[1].y, 55 * s, 0, TAU); c.stroke(); }
   if (f.alive && f.charging && f.charge > .1) { c.fillStyle = '#000a'; c.fillRect(f.x - 20, P[0].y - 38 * s, 40, 5); c.fillStyle = '#ffd34b'; c.fillRect(f.x - 20, P[0].y - 38 * s, 40 * f.charge, 5); }
   c.restore();
-  if (f.alive && (f.human || f.enemy || f.isBoss || f.lanId != null)) {
-    c.save(); c.textAlign = 'center';
-    const ty = P[0].y - 26 * s - (f.hat !== 'none' ? 12 * s : 0);
-    if (f.human || f.lanId != null) { c.font = 'bold 15px sans-serif'; c.fillStyle = '#000a'; c.fillText(f.tag || f.name, f.x + 1, ty + 1); c.fillStyle = TEAM_COLORS[f.team] || f.color; c.fillText(f.tag || f.name, f.x, ty); c.beginPath(); c.moveTo(f.x - 6, ty + 4); c.lineTo(f.x + 6, ty + 4); c.lineTo(f.x, ty + 10); c.fill(); }
-    else { const w = f.isBoss ? 90 : 40; c.fillStyle = '#000a'; c.fillRect(f.x - w / 2, ty - 6, w, 5); c.fillStyle = f.isBoss ? '#f44' : '#f88'; c.fillRect(f.x - w / 2, ty - 6, w * Math.max(0, f.hp / f.maxHp), 5); }
-    c.restore();
+  if (f.alive) drawOverhead(c, f);
+}
+/* Über dem Kopf: Name (Spieler) und – nur nach einem Treffer – die HP */
+function drawOverhead(c, f) {
+  const P = f.pts, s = f.s; let ty = P[0].y - 24 * s - (f.hat !== 'none' ? 12 * s : 0);
+  c.save(); c.textAlign = 'center';
+  const showHp = (f.hpShowT || 0) > 0;
+  if (showHp) {
+    const a = Math.min(1, f.hpShowT * 2); c.globalAlpha = a;
+    const w = f.isBoss ? 96 : 54, h = 9, x = f.x - w / 2, y = ty - 10;
+    if (G.rules.noHP) {
+      c.font = '900 17px Arial Black, sans-serif'; c.lineWidth = 4; c.strokeStyle = '#14122a';
+      const txt = Math.round(f.dmgPct) + '%'; c.strokeText(txt, f.x, y + 9); c.fillStyle = f.dmgPct > 100 ? '#ff5b5b' : '#fff'; c.fillText(txt, f.x, y + 9);
+    } else {
+      const hp = clamp(f.hp / f.maxHp, 0, 1);
+      c.fillStyle = '#14122a'; c.beginPath(); c.roundRect(x - 2, y - 2, w + 4, h + 4, 5); c.fill();
+      c.fillStyle = hp > .5 ? '#4bdc6a' : hp > .25 ? '#ffd34b' : '#ff4b4b'; c.beginPath(); c.roundRect(x, y, Math.max(2, w * hp), h, 3); c.fill();
+      c.font = '900 12px Arial Black, sans-serif'; c.lineWidth = 3; c.strokeStyle = '#14122a'; c.textAlign = 'left';
+      const txt = Math.max(0, Math.ceil(f.hp)) + ''; c.strokeText(txt, x + w + 5, y + 9); c.fillStyle = '#fff'; c.fillText(txt, x + w + 5, y + 9); c.textAlign = 'center';
+    }
+    c.globalAlpha = 1; ty -= 18;
   }
+  if (f.human || f.lanId != null || f.mine) {
+    c.font = '900 14px Arial Black, sans-serif'; c.lineWidth = 4; c.strokeStyle = '#14122a';
+    const label = f.tag || f.name; c.strokeText(label, f.x, ty); c.fillStyle = TEAM_COLORS[f.team] || f.color; c.fillText(label, f.x, ty);
+    c.beginPath(); c.moveTo(f.x - 6, ty + 4); c.lineTo(f.x + 6, ty + 4); c.lineTo(f.x, ty + 10); c.fill();
+  }
+  c.restore();
 }
 function drawWeapon(c, f, i) {
   const w = f.weapons[i]; if (!w) return;
-  const h = f.pts[i === 0 ? 6 : 4], s = f.s, ang = f.wAng[i], melee = w.attack.t === 'melee';
+  const h = f.pts[(f.hands || [6, 4])[i]], s = f.s, ang = f.wAng[i], melee = w.attack.t === 'melee';
   const L = melee ? w.attack.reach * s : 32 * s;
   const sw = f.swing && f.swing[i];
   if (sw && w.attack.arc >= 1) {
@@ -410,40 +437,45 @@ const TEAM_COLORS = ['#3fa9ff', '#ffd34b', '#4bdc6a', '#c56bff', '#ff5b5b', '#ff
 const TEAM_NAMES = ['Blau', 'Gelb', 'Grün', 'Lila', 'Rot', 'Orange'];
 function drawHUD(c) {
   const vw = innerWidth, M = G.mode;
-  const list = (M && M.hudFighters) ? M.hudFighters() : G.fighters.filter(f => f.hud !== false).slice(0, 6);
-  const n = list.length, pw = Math.min(250, (vw - 20) / Math.max(1, n) - 8);
+  if (M && M.demo) return;
+  const list = (M && M.hudFighters) ? M.hudFighters() : G.fighters.filter(f => f.hud !== false && (f.human || f.lanId != null || f.mine || G.fighters.length <= 8 || f.isBoss)).slice(0, 16);
+  const n = list.length, compact = n > 6, pw = compact ? Math.min(150, (vw - 20) / Math.ceil(n / 2) - 6) : Math.min(210, (vw - 20) / Math.max(1, n) - 8), ph = compact ? 26 : 34;
+  const perRow = compact ? Math.ceil(n / 2) : n;
   list.forEach((f, i) => {
-    const x = (vw - n * (pw + 8)) / 2 + i * (pw + 8), y = 8;
-    c.fillStyle = '#0b0e1fcc'; c.beginPath(); c.roundRect(x, y, pw, 54, 10); c.fill();
-    c.fillStyle = TEAM_COLORS[f.team] || f.color; c.fillRect(x, y + 6, 4, 42);
-    c.fillStyle = f.alive ? f.color : '#777'; c.font = 'bold 13px sans-serif'; c.textAlign = 'left';
-    c.fillText((f.name || '').slice(0, 16) + (f.kills ? '  ★' + f.kills : ''), x + 10, y + 17);
-    c.fillStyle = '#aaa'; c.font = '11px sans-serif'; c.textAlign = 'right';
-    c.fillText(f.weapons.map(w => w.name).join(' + ').slice(0, 26), x + pw - 8, y + 17);
-    if (G.rules.noHP) { c.fillStyle = f.dmgPct > 100 ? '#f44' : '#fff'; c.font = 'bold 18px sans-serif'; c.textAlign = 'left'; c.fillText(Math.round(f.dmgPct) + '%', x + 10, y + 40); }
-    else {
-      c.fillStyle = '#000'; c.fillRect(x + 10, y + 24, pw - 20, 10);
-      const hp = Math.max(0, f.hp / f.maxHp); c.fillStyle = hp > .5 ? '#4bdc6a' : hp > .25 ? '#ffd34b' : '#ff4b4b'; c.fillRect(x + 10, y + 24, (pw - 20) * hp, 10);
-    }
-    if (G.rules.shield) { c.fillStyle = '#123'; c.fillRect(x + 10, y + 37, (pw - 20) * .45, 4); c.fillStyle = '#7fd8ff'; c.fillRect(x + 10, y + 37, (pw - 20) * .45 * (f.shieldE || 0) / 100, 4); }
-    let dx = x + pw - 12;
-    for (let wi = f.weapons.length - 1; wi >= 0; wi--) {
-      const sk = f.weapons[wi].skills;
-      for (let k = sk.length - 1; k >= 0; k--) {
-        const cd = (f.skCd && f.skCd[wi] && f.skCd[wi][k]) || 0, ready = cd <= 0;
-        c.globalAlpha = ready ? 1 : .3; c.fillStyle = sk[k].c; c.beginPath(); c.arc(dx, y + 43, 6, 0, TAU); c.fill();
-        if (!ready) { c.globalAlpha = 1; c.strokeStyle = sk[k].c; c.lineWidth = 2; c.beginPath(); c.arc(dx, y + 43, 6, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - cd / sk[k].cd)); c.stroke(); }
-        dx -= 16;
+    const row = Math.floor(i / perRow), col = i % perRow, cnt = Math.min(perRow, n - row * perRow);
+    const x = (vw - cnt * (pw + 6)) / 2 + col * (pw + 6), y = 8 + row * (ph + 5);
+    c.fillStyle = f.alive ? '#14122aE0' : '#14122a80'; c.strokeStyle = '#ffffff'; c.lineWidth = 2;
+    c.beginPath(); c.roundRect(x, y, pw, ph, 9); c.fill(); c.stroke();
+    c.fillStyle = TEAM_COLORS[f.team] || f.color; c.beginPath(); c.arc(x + 12, y + ph / 2, 6, 0, TAU); c.fill();
+    c.fillStyle = f.alive ? '#fff' : '#888'; c.font = `900 ${compact ? 11 : 13}px Arial Black, sans-serif`; c.textAlign = 'left';
+    c.fillText((f.name || '').slice(0, compact ? 10 : 14), x + 23, y + ph / 2 + 5);
+    if (f.kills) { c.fillStyle = '#ffd34b'; c.textAlign = 'right'; c.fillText('x' + f.kills, x + pw - 8, y + ph / 2 + 5); }
+    if (!compact && f.alive) {
+      let dx = x + pw - (f.kills ? 34 : 12);
+      for (let wi = f.weapons.length - 1; wi >= 0; wi--) {
+        const sk = f.weapons[wi].skills;
+        for (let k = sk.length - 1; k >= 0; k--) {
+          const cd = (f.skCd && f.skCd[wi] && f.skCd[wi][k]) || 0, ready = cd <= 0;
+          c.globalAlpha = ready ? 1 : .3; c.fillStyle = sk[k].c; c.beginPath(); c.arc(dx, y + ph / 2, 5, 0, TAU); c.fill();
+          if (!ready) { c.globalAlpha = 1; c.strokeStyle = sk[k].c; c.lineWidth = 2; c.beginPath(); c.arc(dx, y + ph / 2, 5, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - cd / sk[k].cd)); c.stroke(); }
+          dx -= 13;
+        }
       }
+      c.globalAlpha = 1;
     }
-    c.globalAlpha = 1;
   });
+  const rows = compact ? 2 : 1, top = 8 + rows * (ph + 5) + 4;
   const info = M ? (M.hudText ? M.hudText() : '') : (G.hudText || '');
-  if (info) { c.font = 'bold 18px sans-serif'; c.textAlign = 'center'; const tw = c.measureText(info).width + 30; c.fillStyle = '#0b0e1fcc'; c.beginPath(); c.roundRect(vw / 2 - tw / 2, 70, tw, 30, 10); c.fill(); c.fillStyle = '#ffd34b'; c.fillText(info, vw / 2, 91); }
+  if (info) {
+    c.font = '900 15px Arial Black, sans-serif'; c.textAlign = 'center'; const tw = c.measureText(info).width + 30;
+    c.fillStyle = '#14122aE0'; c.strokeStyle = '#ffd34b'; c.lineWidth = 2; c.beginPath(); c.roundRect(vw / 2 - tw / 2, top, tw, 28, 14); c.fill(); c.stroke();
+    c.fillStyle = '#ffd34b'; c.fillText(info, vw / 2, top + 19);
+  }
   const ban = M && M.banner;
-  if (ban && ban.t > 0) { c.font = '900 64px sans-serif'; c.textAlign = 'center'; c.lineWidth = 8; c.strokeStyle = '#000b'; c.globalAlpha = Math.min(1, ban.t * 2); c.strokeText(ban.txt, vw / 2, innerHeight * .42); c.fillStyle = ban.c || '#fff'; c.fillText(ban.txt, vw / 2, innerHeight * .42); c.globalAlpha = 1; }
-  if (M && M.countdown > 0) { const n2 = Math.ceil(M.countdown); c.font = '900 90px sans-serif'; c.textAlign = 'center'; c.lineWidth = 8; c.strokeStyle = '#000b'; c.strokeText(n2, vw / 2, innerHeight * .55); c.fillStyle = '#ffd34b'; c.fillText(n2, vw / 2, innerHeight * .55); }
-  if (TJ.active) { c.globalAlpha = .4; c.fillStyle = '#fff'; c.beginPath(); c.arc(TJ.ox, TJ.oy, 60, 0, TAU); c.fill(); c.globalAlpha = .8; c.beginPath(); c.arc(TJ.ox + TJ.x * 60, TJ.oy + TJ.y * 60, 26, 0, TAU); c.fill(); c.globalAlpha = 1; }
+  if (ban && ban.t > 0) { c.font = '900 60px Arial Black, sans-serif'; c.textAlign = 'center'; c.lineWidth = 10; c.strokeStyle = '#14122a'; c.globalAlpha = Math.min(1, ban.t * 2); c.strokeText(ban.txt, vw / 2, innerHeight * .42); c.fillStyle = ban.c || '#fff'; c.fillText(ban.txt, vw / 2, innerHeight * .42); c.globalAlpha = 1; }
+  if (M && M.countdown > 0) { const n2 = Math.ceil(M.countdown); c.font = '900 96px Arial Black, sans-serif'; c.textAlign = 'center'; c.lineWidth = 10; c.strokeStyle = '#14122a'; c.strokeText(n2, vw / 2, innerHeight * .56); c.fillStyle = '#ffd34b'; c.fillText(n2, vw / 2, innerHeight * .56); }
+  for (const z of Object.values(TJS)) if (z.active) { c.globalAlpha = .35; c.fillStyle = '#fff'; c.beginPath(); c.arc(z.ox, z.oy, 60, 0, TAU); c.fill(); c.globalAlpha = .8; c.beginPath(); c.arc(z.ox + z.x * 60, z.oy + z.y * 60, 26, 0, TAU); c.fill(); c.globalAlpha = 1; }
+  if (touchSplit && G.running) { c.strokeStyle = '#ffffff33'; c.setLineDash([8, 8]); c.beginPath(); c.moveTo(vw / 2, 60); c.lineTo(vw / 2, innerHeight); c.stroke(); c.setLineDash([]); }
   c.textAlign = 'left';
 }
 
@@ -469,7 +501,7 @@ function weaponIcon(w, size = 60) {
 function fighterPreview(prof, size = 120, wid = 'sword') {
   const cv = el('canvas', { width: size, height: size }), c = cv.getContext('2d');
   const oldR = G.rules; G.rules = G.rules || {};
-  const f = new Fighter({ x: 0, y: 0, color: prof.color, hat: prof.hat, weapons: [wid], team: 0 });
+  const f = new Fighter({ x: 0, y: 0, color: prof.color, color2: prof.color2, lefty: prof.lefty, hat: prof.hat, weapons: [WMAP[wid] ? wid : 'sword'], team: 0 });
   f.onGround = true; f.dir = 1; f.wAng[0] = -.9; f.pose(); for (const p of f.pts) { p.x = p.tx; p.y = p.ty; }
   c.translate(size / 2, size * .58); c.scale(size / 120, size / 120);
   drawFighter(c, f); G.rules = oldR;

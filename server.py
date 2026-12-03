@@ -92,15 +92,17 @@ async def relay(c):
             room = rooms.get(str(msg.get('code', '')))
             if not room:
                 await c.send({'t': 'err', 'msg': 'Raum nicht gefunden'}); continue
-            if len(room['clients']) >= 3:
-                await c.send({'t': 'err', 'msg': 'Raum ist voll (max. 4 Spieler)'}); continue
+            if len(room['clients']) >= 15:
+                await c.send({'t': 'err', 'msg': 'Raum ist voll'}); continue
             c.id = room['next']; room['next'] += 1
             c.room = str(msg.get('code'))
             room['clients'][c.id] = c
             await c.send({'t': 'joinok', 'id': c.id})
+            players = msg.get('players') if isinstance(msg.get('players'), list) else []
             await room['host'].send({'t': 'joined', 'id': c.id, 'name': str(msg.get('name', 'Gast'))[:16],
-                                     'color': str(msg.get('color', '#fff'))[:9], 'hat': str(msg.get('hat', 'none'))[:12]})
-            print(f'[LAN] Spieler {c.id} ist Raum {c.room} beigetreten')
+                                     'color': str(msg.get('color', '#fff'))[:9], 'hat': str(msg.get('hat', 'none'))[:12],
+                                     'players': players[:2]})
+            print(f'[LAN] Gerät {c.id} ist Raum {c.room} beigetreten')
         else:
             room = rooms.get(c.room)
             if not room:

@@ -60,13 +60,13 @@ function aiThink(f, dt) {
     }
     inp.x = mx;
     f.aiCool = (f.aiCool || 0) - dt;
-    if (f.aiWantJump > 0 && (f.onGround || f.airJumps > 0) && !f.aiJumping && f.aiCool <= 0) { f.aiJumping = f.onGround ? f.aiWantJump * .6 + .03 : .03; }
+    if (f.aiWantJump > 0 && (f.onGround || f.airJumps > 0) && !f.aiJumping && f.aiCool <= 0) { f.aiJumping = JUMP_CHARGE_T + .08; }
     f.aiWantJump = 0;
     if (f.aiJumping > 0) { inp.y = -1; f.aiJumping -= dt; if (f.aiJumping <= 0) { f.aiJumping = 0; f.aiCool = .12; } }
   }
   const react = [0, .15, .35, .6, .85][lv];
   if (f.aiShield > 0) { inp.y = 1; inp.x = 0; }
-  else if (G.rules.shield && !zg && f.onGround && f.shieldE > 35 && !f.isBoss && incoming(f) && Math.random() < react * dt * 10) f.aiShield = .3 + Math.random() * .3;
+  else if (G.rules.shield && !zg && f.onGround && f.shieldHits >= 1 && f.shieldCD <= 0 && !f.isBoss && incoming(f) && Math.random() < react * dt * 10) f.aiShield = .3 + Math.random() * .3;
   const d = Math.hypot(dx, dy);
   if (goal.f || goal.atk) {
     const vOk = melee ? Math.abs(dy) < 95 * f.s + 40 : true;
