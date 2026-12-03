@@ -84,7 +84,7 @@ button:disabled { opacity: .45; cursor: default; filter: grayscale(.6); }
 .pwicons canvas { width: 34px; height: 34px; margin-left: -8px; filter: drop-shadow(0 2px 0 var(--ol)); }
 .fourwrap { position: relative; display: flex; align-items: center; }
 .superlan { position: absolute; right: 100%; top: 50%; transform: translate(30px, -50%) scale(.6); opacity: 0; pointer-events: none; display: flex; align-items: center; gap: 6px; background: linear-gradient(#2c2f5e, #14122a); border-radius: 14px 0 0 14px; padding: 8px 14px; font-size: 14px; color: var(--yellow); box-shadow: 0 4px 0 var(--ol); transition: all .2s; white-space: nowrap; }
-.fourwrap:hover .superlan, .superlan:focus { opacity: 1; pointer-events: auto; transform: translate(-6px, -50%) scale(1); }
+.fourwrap.show .superlan, .fourwrap:hover .superlan, .superlan:focus { opacity: 1; pointer-events: auto; transform: translate(-6px, -50%) scale(1); }
 
 /* ===== Gemeinsame Kopfzeile ===== */
 .topbar { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; }

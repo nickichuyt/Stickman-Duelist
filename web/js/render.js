@@ -444,9 +444,9 @@ const TEAM_NAMES = ['Blau', 'Gelb', 'Grün', 'Lila', 'Rot', 'Orange'];
 function drawHUD(c) {
   const vw = innerWidth, M = G.mode;
   if (M && M.demo) return;
-  const list = (M && M.hudFighters) ? M.hudFighters() : G.fighters.filter(f => f.hud !== false && (f.human || f.lanId != null || f.mine || G.fighters.length <= 8 || f.isBoss)).slice(0, 16);
-  const n = list.length, compact = n > 6, pw = compact ? Math.min(150, (vw - 20) / Math.ceil(n / 2) - 6) : Math.min(210, (vw - 20) / Math.max(1, n) - 8), ph = compact ? 26 : 34;
-  const perRow = compact ? Math.ceil(n / 2) : n;
+  const list = (M && M.hudFighters) ? M.hudFighters() : G.fighters.filter(f => f.hud !== false && (f.human || f.lanId != null || f.mine || G.fighters.length <= 8 || f.isBoss)).slice(0, 32);
+  const n = list.length, compact = n > 6, rowsN = compact ? Math.min(3, Math.ceil(n / 11)) || 1 : 1, perRow = Math.ceil(n / rowsN);
+  const pw = compact ? Math.min(150, (vw - 70) / perRow - 6) : Math.min(210, (vw - 20) / Math.max(1, n) - 8), ph = compact ? 24 : 34;
   list.forEach((f, i) => {
     const row = Math.floor(i / perRow), col = i % perRow, cnt = Math.min(perRow, n - row * perRow);
     const x = (vw - cnt * (pw + 6)) / 2 + col * (pw + 6), y = 8 + row * (ph + 5);
@@ -454,7 +454,7 @@ function drawHUD(c) {
     c.beginPath(); c.roundRect(x, y, pw, ph, 9); c.fill(); c.stroke();
     c.fillStyle = TEAM_COLORS[f.team] || f.color; c.beginPath(); c.arc(x + 12, y + ph / 2, 6, 0, TAU); c.fill();
     c.fillStyle = f.alive ? '#fff' : '#888'; c.font = `900 ${compact ? 11 : 13}px Arial Black, sans-serif`; c.textAlign = 'left';
-    c.fillText((f.name || '').slice(0, compact ? 10 : 14), x + 23, y + ph / 2 + 5);
+    c.fillText((f.name || '').slice(0, compact ? (pw < 90 ? 6 : 10) : 14), x + 23, y + ph / 2 + 5);
     if (f.kills) { c.fillStyle = '#ffd34b'; c.textAlign = 'right'; c.fillText('x' + f.kills, x + pw - 8, y + ph / 2 + 5); }
     if (!compact && f.alive) {
       let dx = x + pw - (f.kills ? 34 : 12);
@@ -470,7 +470,7 @@ function drawHUD(c) {
       c.globalAlpha = 1;
     }
   });
-  const rows = compact ? 2 : 1, top = 8 + rows * (ph + 5) + 4;
+  const top = 8 + rowsN * (ph + 5) + 4;
   const info = M ? (M.hudText ? M.hudText() : '') : (G.hudText || '');
   if (info) {
     c.font = '900 15px Arial Black, sans-serif'; c.textAlign = 'center'; const tw = c.measureText(info).width + 30;

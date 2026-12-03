@@ -3,6 +3,10 @@
    Alle Symbole sind selbst gezeichnet (icons.js / Canvas) – keine Emojis, keine Werbung. */
 const scr = () => $('#screen'), ov = () => $('#overlay');
 const isDesktop = !isTouch;
+const SUPERLAN_MAX = 32;
+/* SuperLAN-Host braucht Leistung: PC immer, iPad/Handy nur mit genug Kernen und Arbeitsspeicher (Info kommt aus Swift) */
+function strongDevice() { if (isDesktop) return true; const d = window.__sdDevice; return !!(d && d.cores >= 6 && d.memGB >= 5.5); }
+window.__sdDeviceInfo = info => { window.__sdDevice = info; if (scr().classList.contains('menu') && !scr().classList.contains('hidden')) showMain(); };
 
 /* ---------- Grundbausteine ---------- */
 function screen(cls, ...kids) {
@@ -86,7 +90,7 @@ function showMain() {
     bigBtn(null, '1 Spieler', 'pc blue', () => showSetup({ kind: 'battle', humans: 1 }), pw(['katana'])),
     bigBtn(null, '2 Spieler', 'pc green', () => showSetup({ kind: 'battle', humans: 2 }), pw(['sword', 'lasersword'])),
     bigBtn(null, '3 Spieler', 'pc yellow', () => showSetup({ kind: 'battle', humans: 3 }), pw(['scythe', 'trident', 'gun'])),
-    el('div', { class: 'fourwrap' }, isDesktop ? el('button', { class: 'superlan', title: 'SuperLAN – bis zu 16 Spieler', onclick: () => { Sfx.play('click'); showLAN(16); } }, icon('superlan', 30), el('span', {}, 'SuperLAN')) : null, four));
+    el('div', { class: 'fourwrap' + (isDesktop ? '' : ' show') }, strongDevice() ? el('button', { class: 'superlan', title: 'SuperLAN – bis zu 32 Spieler', onclick: () => { Sfx.play('click'); showLAN(SUPERLAN_MAX); } }, icon('superlan', 30), el('span', {}, 'SuperLAN')) : null, four));
   screen('menu',
     el('div', { class: 'm-tl' },
       el('div', { class: 'avatar' }, fighterPreview(p, 84, p.weapon)),
@@ -511,7 +515,7 @@ function showLAN(max) {
         el('p', { class: 'sub' }, 'Warte, bis der Host startet. Steuerung: ' + Net.ctrls.map(c => SCHEMES[c.scheme].name).join(' + '))));
     }
     screen('lan', topBar(title, back), el('div', { class: 'lanchoice' },
-      isDesktop || Net.isApp ? el('div', { class: 'card' }, icon('superlan', 64), el('h3', {}, 'Raum hosten'), el('p', {}, isSuper ? 'Bis zu 16 Spieler. Dieser PC berechnet das Spiel.' : 'Bis zu 4 Spieler. Dieses Gerät berechnet das Spiel.'),
+      (isSuper ? strongDevice() : (isDesktop || Net.isApp)) ? el('div', { class: 'card' }, icon('superlan', 64), el('h3', {}, 'Raum hosten'), el('p', {}, isSuper ? 'Bis zu 32 Spieler. Dieses Gerät berechnet das Spiel.' : 'Bis zu 4 Spieler. Dieses Gerät berechnet das Spiel.'),
         el('div', { class: 'row' }, el('span', {}, 'Spieler an diesem Gerät'), seg([1, 2, 3, 4].slice(0, isSuper ? 4 : 2).map(n => [n, String(n)]), LS.local, v => { LS.local = v; render(); }, 'small')),
         el('button', { class: 'btn gold', onclick: () => Net.host(render, max, LS.local) }, icon('play', 22), el('span', {}, 'Hosten'))) : null,
       el('div', { class: 'card' }, icon('wifi', 64), el('h3', {}, 'Beitreten'),

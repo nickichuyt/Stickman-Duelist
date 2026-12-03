@@ -252,7 +252,7 @@ jobs:
           cat > notes.md <<'EOF'
           ## Stickman Duelist – Vorabversion
 
-          Ragdoll-Stickman-Duelle · 67 Waffen · 46 Arenen · 1–4 Spieler lokal · SuperLAN bis 16 Spieler · CPU · Minispiele · Map-Editor. Läuft komplett offline.
+          Ragdoll-Stickman-Duelle · 67 Waffen · 46 Arenen · 1–4 Spieler lokal · SuperLAN bis 32 Spieler (PC und starke iPads) · CPU · Minispiele · Map-Editor. Läuft komplett offline.
           Sprachen: Deutsch, English, Русский, Español, 中文 (Auswahl im Namens-Dialog oder in den Einstellungen).
           iOS/iPadOS: Das Spielbild wird nativ mit Swift/Metal gezeichnet (in den Einstellungen abschaltbar).
 

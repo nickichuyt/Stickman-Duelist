@@ -131,7 +131,7 @@ const I18N_ROWS = [
 ["BATTLE", "BATTLE", "БИТВА", "BATALLA", "对战"],
 ["EINSTELLUNGEN", "SETTINGS", "НАСТРОЙКИ", "AJUSTES", "设置"], ["Einstellungen", "Settings", "Настройки", "Ajustes", "设置"],
 ["SUPERLAN", "SUPERLAN", "SUPERLAN", "SUPERLAN", "超级局域网"], ["SuperLAN", "SuperLAN", "SuperLAN", "SuperLAN", "超级局域网"],
-["SuperLAN – bis zu 16 Spieler", "SuperLAN – up to 16 players", "SuperLAN – до 16 игроков", "SuperLAN – hasta 16 jugadores", "超级局域网 – 最多 16 名玩家"],
+["SuperLAN – bis zu 32 Spieler", "SuperLAN – up to 32 players", "SuperLAN – до 32 игроков", "SuperLAN – hasta 32 jugadores", "超级局域网 – 最多 32 名玩家"],
 ["LAN-DUELL", "LAN DUEL", "LAN-ДУЭЛЬ", "DUELO LAN", "局域网对决"], ["LAN-Duell", "LAN Duel", "LAN-дуэль", "Duelo LAN", "局域网对决"],
 ["Namen ändern", "Change name", "Изменить имя", "Cambiar nombre", "更改名字"],
 ["Spielername", "Player name", "Имя игрока", "Nombre del jugador", "玩家名字"],

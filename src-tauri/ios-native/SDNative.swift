@@ -164,6 +164,16 @@ final class SDRenderer: NSObject, MTKViewDelegate, WKScriptMessageHandler {
             NSLog("SDNative: unerwartetes Nachrichtenformat \(type(of: message.body))")
         }
         received += 1
+        if received == 1, let wv = message.webView {
+            // Geräteleistung melden: SuperLAN (bis 32 Spieler) nur auf starken iPads hosten
+            let p = ProcessInfo.processInfo
+            let memGB = Double(p.physicalMemory) / 1_073_741_824
+            var sys = utsname(); uname(&sys)
+            let model = withUnsafePointer(to: &sys.machine) { $0.withMemoryRebound(to: CChar.self, capacity: 1) { String(cString: $0) } }
+            let js = String(format: "window.__sdDeviceInfo && window.__sdDeviceInfo({cores:%d, memGB:%.1f, model:'%@'})", p.activeProcessorCount, memGB, model)
+            wv.evaluateJavaScript(js, completionHandler: nil)
+            NSLog("SDNative: Gerät \(model), \(p.activeProcessorCount) Kerne, \(String(format: "%.1f", memGB)) GB")
+        }
         if received == 1 || received % 600 == 0 { NSLog("SDNative: Bild \(received), \(cmds.count) Zahlen, \(verts.count / 6) Ecken zuletzt, Ansicht \(viewSize)") }
     }
 

@@ -164,7 +164,7 @@ async fn ws_conn(ws: WebSocketStream<TcpStream>, st: Arc<Mutex<State>>) {
                     None => {
                         let _ = tx.send(json!({"t": "err", "msg": "Raum nicht gefunden"}).to_string());
                     }
-                    Some(r) if r.clients.len() >= 15 => {
+                    Some(r) if r.clients.len() >= 31 => {
                         let _ = tx.send(json!({"t": "err", "msg": "Raum ist voll"}).to_string());
                     }
                     Some(r) => {

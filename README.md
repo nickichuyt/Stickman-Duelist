@@ -26,7 +26,7 @@ HP erscheint nur über dem Kopf, wenn jemand getroffen wird. Esc oder Pause-Knop
 
 ## LAN & SuperLAN
 - **LAN-Duell** (Battle-Modi): bis zu 4 Spieler auf mehreren Geräten im selben WLAN.
-- **SuperLAN** (nur PC, versteckt am „4 Spieler“-Button – mit der Maus darüberfahren): Raum für **bis zu 16 Spieler**. Jedes Handy oder jeder weitere PC tritt mit **1–2 Spielern** bei (Handy: linke/rechte Bildschirmhälfte, PC: WASD + Pfeile). Freie Plätze können mit CPUs aufgefüllt werden.
+- **SuperLAN** (am PC versteckt am „4 Spieler“-Button – mit der Maus darüberfahren; auf starken iPads sichtbar daneben): Raum für **bis zu 32 Spieler**. Jedes Handy oder jeder weitere PC tritt mit **1–2 Spielern** bei (Handy: linke/rechte Bildschirmhälfte, PC: WASD + Pfeile). Freie Plätze können mit CPUs aufgefüllt werden.
 
 ## iOS/iPadOS: natives Rendering
 Auf iPhone/iPad zeichnet ein Swift/Metal-Renderer (`src-tauri/ios-native/SDNative.swift`) das Spielbild hinter der WebView. JavaScript beschreibt jedes Bild als Liste einfacher Zeichenbefehle (`web/js/native.js`); Menüs, Texte und Spiellogik bleiben in JavaScript. Abschaltbar in den Einstellungen. Test: Actions → „iOS-Simulator-Test“.

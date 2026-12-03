@@ -92,7 +92,7 @@ async def relay(c):
             room = rooms.get(str(msg.get('code', '')))
             if not room:
                 await c.send({'t': 'err', 'msg': 'Raum nicht gefunden'}); continue
-            if len(room['clients']) >= 15:
+            if len(room['clients']) >= 31:
                 await c.send({'t': 'err', 'msg': 'Raum ist voll'}); continue
             c.id = room['next']; room['next'] += 1
             c.room = str(msg.get('code'))
