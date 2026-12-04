@@ -10,6 +10,7 @@
 //   2, farbe, dicke, geschlossen, rund, n, … Linienzug
 //   3, farbe, cx, cy, r                      gefüllter Kreis
 //   5, farbeOben, farbeUnten, 4 Eckpunkte    Viereck mit Verlauf
+//   6, textur, deckkraft, 4 × (x, y, u, v)   Viereck mit Bild (Bilder kommen vorher über "sdTex")
 // Farbe = r·2^24 + g·2^16 + b·2^8 + a
 
 import UIKit
@@ -81,6 +82,7 @@ public final class SDNative: NSObject {
         wv.backgroundColor = .clear
         wv.scrollView.backgroundColor = .clear
         wv.configuration.userContentController.add(r, name: "sdRender")
+        wv.configuration.userContentController.add(r, name: "sdTex")
         renderer = r
         wv.evaluateJavaScript("window.__sdNativeReady && window.__sdNativeReady()", completionHandler: nil)
         NSLog("SDNative: Metal-Renderer aktiv (\(device.name)), WebView \(wv.frame.size), Host \(type(of: host))")
@@ -107,8 +109,12 @@ final class SDRenderer: NSObject, MTKViewDelegate, WKScriptMessageHandler {
     private let device: MTLDevice
     private let queue: MTLCommandQueue
     private let pipeline: MTLRenderPipelineState
+    private let sampler: MTLSamplerState
+    private var white: MTLTexture?
+    private var textures: [Int: MTLTexture] = [:]
     private var cmds: [Double] = []
-    private var verts: [Float] = []
+    private var verts: [Float] = []                 // je Ecke: x, y, r, g, b, a, u, v
+    private var batches: [(tex: Int, start: Int)] = []   // Abschnitte mit gleicher Textur (0 = keine)
     private var size = SIMD2<Float>(1024, 768)
     private var dirty = false
     private var received = 0
@@ -117,15 +123,19 @@ final class SDRenderer: NSObject, MTKViewDelegate, WKScriptMessageHandler {
     private static let shader = """
     #include <metal_stdlib>
     using namespace metal;
-    struct VOut { float4 pos [[position]]; float4 col; };
+    struct VOut { float4 pos [[position]]; float4 col; float2 uv; };
     vertex VOut sd_vertex(const device float *v [[buffer(0)]], constant float2 &size [[buffer(1)]], uint vid [[vertex_id]]) {
         VOut o;
-        float x = v[vid * 6], y = v[vid * 6 + 1];
+        float x = v[vid * 8], y = v[vid * 8 + 1];
         o.pos = float4(x / size.x * 2.0 - 1.0, 1.0 - y / size.y * 2.0, 0.0, 1.0);
-        o.col = float4(v[vid * 6 + 2], v[vid * 6 + 3], v[vid * 6 + 4], v[vid * 6 + 5]);
+        o.col = float4(v[vid * 8 + 2], v[vid * 8 + 3], v[vid * 8 + 4], v[vid * 8 + 5]);
+        o.uv = float2(v[vid * 8 + 6], v[vid * 8 + 7]);
         return o;
     }
-    fragment float4 sd_fragment(VOut i [[stage_in]]) { return float4(i.col.rgb * i.col.a, i.col.a); }
+    fragment float4 sd_fragment(VOut i [[stage_in]], texture2d<float> tex [[texture(0)]], sampler smp [[sampler(0)]]) {
+        float4 c = tex.sample(smp, i.uv) * i.col;
+        return float4(c.rgb * c.a, c.a);
+    }
     """
 
     init?(device: MTLDevice) {
@@ -151,11 +161,41 @@ final class SDRenderer: NSObject, MTKViewDelegate, WKScriptMessageHandler {
             NSLog("SDNative: Shader-Fehler \(error)")
             return nil
         }
+        let sd = MTLSamplerDescriptor()
+        sd.minFilter = .linear; sd.magFilter = .linear; sd.mipFilter = .linear
+        sd.sAddressMode = .repeat; sd.tAddressMode = .repeat   // Kacheln (Plattform-Texturen)
+        guard let smp = device.makeSamplerState(descriptor: sd) else { return nil }
+        self.sampler = smp
         super.init()
+        // 1×1 weiß: für Flächen ohne Bild (Farbe × weiß = Farbe)
+        let td = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: 1, height: 1, mipmapped: false)
+        if let t = device.makeTexture(descriptor: td) {
+            var px: [UInt8] = [255, 255, 255, 255]
+            t.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &px, bytesPerRow: 4)
+            white = t
+        }
+    }
+
+    /// Bild aus JavaScript (data:-URL) als Textur speichern
+    private func loadTexture(_ body: Any) {
+        guard let d = body as? [String: Any], let id = (d["id"] as? NSNumber)?.intValue, let url = d["data"] as? String,
+              let comma = url.firstIndex(of: ","), let data = Data(base64Encoded: String(url[url.index(after: comma)...])) else {
+            NSLog("SDNative: Textur-Nachricht unlesbar"); return
+        }
+        let loader = MTKTextureLoader(device: device)
+        do {
+            let t = try loader.newTexture(data: data, options: [.SRGB: false, .generateMipmaps: true, .allocateMipmaps: true,
+                                                               .textureUsage: NSNumber(value: MTLTextureUsage.shaderRead.rawValue)])
+            textures[id] = t
+            NSLog("SDNative: Textur \(id) geladen (\(t.width)×\(t.height))")
+        } catch {
+            NSLog("SDNative: Textur \(id) fehlerhaft: \(error)")
+        }
     }
 
     // MARK: Nachrichten aus JavaScript
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.name == "sdTex" { loadTexture(message.body); return }
         if let a = message.body as? [Double] {
             cmds = a; dirty = true
         } else if let a = message.body as? [NSNumber] {
@@ -174,7 +214,7 @@ final class SDRenderer: NSObject, MTKViewDelegate, WKScriptMessageHandler {
             wv.evaluateJavaScript(js, completionHandler: nil)
             NSLog("SDNative: Gerät \(model), \(p.activeProcessorCount) Kerne, \(String(format: "%.1f", memGB)) GB")
         }
-        if received == 1 || received % 600 == 0 { NSLog("SDNative: Bild \(received), \(cmds.count) Zahlen, \(verts.count / 6) Ecken zuletzt, Ansicht \(viewSize)") }
+        if received == 1 || received % 600 == 0 { NSLog("SDNative: Bild \(received), \(cmds.count) Zahlen, \(verts.count / 8) Ecken zuletzt, \(textures.count) Texturen, Ansicht \(viewSize)") }
     }
 
     // MARK: Zeichnen
@@ -187,14 +227,23 @@ final class SDRenderer: NSObject, MTKViewDelegate, WKScriptMessageHandler {
               let drawable = view.currentDrawable,
               let cb = queue.makeCommandBuffer(),
               let enc = cb.makeRenderCommandEncoder(descriptor: pass) else { return }
-        if !verts.isEmpty {
+        if !verts.isEmpty, let white = white {
             enc.setRenderPipelineState(pipeline)
             let len = verts.count * MemoryLayout<Float>.stride
             if let buf = device.makeBuffer(bytes: verts, length: len, options: .storageModeShared) {
                 enc.setVertexBuffer(buf, offset: 0, index: 0)
                 var sz = size
                 enc.setVertexBytes(&sz, length: MemoryLayout<SIMD2<Float>>.stride, index: 1)
-                enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: verts.count / 6)
+                enc.setFragmentSamplerState(sampler, index: 0)
+                let total = verts.count / 8
+                for (k, b) in batches.enumerated() {
+                    let end = k + 1 < batches.count ? batches[k + 1].start : total
+                    if end <= b.start { continue }
+                    let tex: MTLTexture
+                    if b.tex == 0 { tex = white } else if let t = textures[b.tex] { tex = t } else { continue }   // Bild noch nicht da: auslassen
+                    enc.setFragmentTexture(tex, index: 0)
+                    enc.drawPrimitives(type: .triangle, vertexStart: b.start, vertexCount: end - b.start)
+                }
             }
         }
         enc.endEncoding()
@@ -205,6 +254,8 @@ final class SDRenderer: NSObject, MTKViewDelegate, WKScriptMessageHandler {
     // MARK: Befehle → Dreiecke
     private func build() {
         verts.removeAll(keepingCapacity: true)
+        batches.removeAll(keepingCapacity: true)
+        curTex = -1
         let a = cmds
         let n = a.count
         var i = 0
@@ -249,6 +300,20 @@ final class SDRenderer: NSObject, MTKViewDelegate, WKScriptMessageHandler {
                 vtx(p0, c1); vtx(p1, c1); vtx(p2, c2)
                 vtx(p0, c1); vtx(p2, c2); vtx(p3, c2)
                 i += 11
+            case 6:
+                guard i + 18 < n else { return }
+                let id = Int(a[i + 1]), al = Float(max(0, min(1, a[i + 2])))
+                let col = SIMD4<Float>(1, 1, 1, al)
+                var q: [(SIMD2<Float>, SIMD2<Float>)] = []
+                for k in 0..<4 {
+                    let o = i + 3 + k * 4
+                    q.append((SIMD2<Float>(Float(a[o]), Float(a[o + 1])), SIMD2<Float>(Float(a[o + 2]), Float(a[o + 3]))))
+                }
+                if id > 0 && al > 0 {
+                    setTex(id)
+                    for k in [0, 1, 2, 0, 2, 3] { vtxUV(q[k].0, col, q[k].1) }
+                }
+                i += 19
             default:
                 return   // unbekannter Befehl: Rest dieses Bildes ignorieren
             }
@@ -261,9 +326,20 @@ final class SDRenderer: NSObject, MTKViewDelegate, WKScriptMessageHandler {
                             Float((u >> 8) & 255) / 255, Float(u & 255) / 255)
     }
 
+    private var curTex = -1
+    @inline(__always) private func setTex(_ id: Int) {
+        if id != curTex { batches.append((tex: id, start: verts.count / 8)); curTex = id }
+    }
     @inline(__always) private func vtx(_ p: SIMD2<Float>, _ c: SIMD4<Float>) {
+        if curTex != 0 { setTex(0) }
         verts.append(p.x); verts.append(p.y)
         verts.append(c.x); verts.append(c.y); verts.append(c.z); verts.append(c.w)
+        verts.append(0); verts.append(0)
+    }
+    @inline(__always) private func vtxUV(_ p: SIMD2<Float>, _ c: SIMD4<Float>, _ uv: SIMD2<Float>) {
+        verts.append(p.x); verts.append(p.y)
+        verts.append(c.x); verts.append(c.y); verts.append(c.z); verts.append(c.w)
+        verts.append(uv.x); verts.append(uv.y)
     }
 
     @inline(__always) private func tri(_ a: SIMD2<Float>, _ b: SIMD2<Float>, _ c: SIMD2<Float>, _ col: SIMD4<Float>) {

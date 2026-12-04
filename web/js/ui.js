@@ -18,6 +18,8 @@ function hideMenus() { scr().classList.add('hidden'); closeModal(); closeDrawer(
 function coinPill() { return el('div', { class: 'coinpill' }, icon('coin', 30), el('b', { class: 'coinval' }, String(Save.data.coins))); }
 function refreshCoins() { document.querySelectorAll('.coinval').forEach(e => e.textContent = String(Save.data.coins)); }
 const _addCoins = addCoins; addCoins = n => { _addCoins(n); refreshCoins(); };
+/* Knopf mit gemaltem Bild rechts (falls vorhanden) */
+function withArt(btn, key) { if (Art.has(key)) { btn.classList.add('hasart'); btn.prepend(el('i', { class: 'bart', style: `background-image:url(${Art.url(key)})` })); } return btn; }
 function bigBtn(ic, label, cls, fn, extra) { return el('button', { class: 'bigbtn ' + cls, onclick: e => { Sfx.play('click'); fn(e); } }, ic ? (typeof ic === 'string' ? icon(ic, 44) : ic) : null, el('span', { class: 'bl' }, label), extra || null); }
 function iconBtn(ic, title, fn, cls = '', size = 34) { return el('button', { class: 'iconbtn ' + cls, title, onclick: e => { Sfx.play('click'); fn(e); }, html: ICON(ic, size) }); }
 function topBar(title, back = showMain, extra) {
@@ -85,11 +87,11 @@ function showMain() {
   Editor.active = false; startDemo();
   const d = Save.data, p = d.profiles[0], need = xpNeed(d.level), lv = d.level, daily = dailyState();
   const pw = ids => el('span', { class: 'pwicons' }, ids.map(id => weaponIcon(WMAP[id], 40)));
-  const four = bigBtn(null, '4 Spieler', 'pc red', () => showSetup({ kind: 'battle', humans: 4 }), pw(['hammer', 'axe', 'spear', 'bow']));
+  const four = withArt(bigBtn(null, '4 Spieler', 'pc red', () => showSetup({ kind: 'battle', humans: 4 }), pw(['hammer', 'axe', 'spear', 'bow'])), 'card-4p');
   const right = el('div', { class: 'm-right' },
-    bigBtn(null, '1 Spieler', 'pc blue', () => showSetup({ kind: 'battle', humans: 1 }), pw(['katana'])),
-    bigBtn(null, '2 Spieler', 'pc green', () => showSetup({ kind: 'battle', humans: 2 }), pw(['sword', 'lasersword'])),
-    bigBtn(null, '3 Spieler', 'pc yellow', () => showSetup({ kind: 'battle', humans: 3 }), pw(['scythe', 'trident', 'gun'])),
+    withArt(bigBtn(null, '1 Spieler', 'pc blue', () => showSetup({ kind: 'battle', humans: 1 }), pw(['katana'])), 'card-1p'),
+    withArt(bigBtn(null, '2 Spieler', 'pc green', () => showSetup({ kind: 'battle', humans: 2 }), pw(['sword', 'lasersword'])), 'card-2p'),
+    withArt(bigBtn(null, '3 Spieler', 'pc yellow', () => showSetup({ kind: 'battle', humans: 3 }), pw(['scythe', 'trident', 'gun'])), 'card-3p'),
     el('div', { class: 'fourwrap' + (isDesktop ? '' : ' show') }, strongDevice() ? el('button', { class: 'superlan', title: 'SuperLAN – bis zu 32 Spieler', onclick: () => { Sfx.play('click'); showLAN(SUPERLAN_MAX); } }, icon('superlan', 30), el('span', {}, 'SuperLAN')) : null, four));
   screen('menu',
     el('div', { class: 'm-tl' },
@@ -101,14 +103,14 @@ function showMain() {
     el('div', { class: 'm-title' }, el('h1', { class: 'logo' }, el('span', {}, 'STICKMAN'), el('span', {}, 'DUELIST')),
       el('div', { class: 'best' }, el('span', { class: 'laurel', html: ICON('laurel', 70) }), el('div', { class: 'bestin' }, icon('crown', 34), el('small', {}, 'BESTWERT'), el('b', {}, String(bestScore()))))),
     el('div', { class: 'm-left' },
-      bigBtn('shop', 'Shop', 'green', () => showShop('weapons')),
-      bigBtn('gift', 'Daily Gifts', 'pink', showDaily, daily.claimable ? el('i', { class: 'dotnew' }) : null),
-      bigBtn('flask', 'Battle-Modi', 'purple', showModes)),
+      withArt(bigBtn('shop', 'Shop', 'green', () => showShop('weapons')), 'card-shop'),
+      withArt(bigBtn('gift', 'Daily Gifts', 'pink', showDaily, daily.claimable ? el('i', { class: 'dotnew' }) : null), 'card-daily'),
+      withArt(bigBtn('flask', 'Battle-Modi', 'purple', showModes), 'card-modes')),
     right,
     el('div', { class: 'm-bottom' },
-      el('div', { class: 'mb-l' }, bigBtn('map', 'Map-Editor', 'teal', () => Editor.open()), bigBtn('gamepad', 'Minispiele', 'purple', showMinigames)),
-      el('div', { class: 'mb-r' }, bigBtn('boss', 'Boss-Kampf', 'red' + (lv < 12 ? ' locked' : ''), () => lv >= 12 ? showSetup({ kind: 'boss' }) : toast('Boss-Kampf wird ab Level 12 freigeschaltet (du bist Level ' + lv + ')', 'lock'), lv < 12 ? el('span', { class: 'lockb' }, icon('lock', 26), 'Lv 12') : null),
-        bigBtn('zombie', 'Survival', 'green', () => showSetup({ kind: 'survival' })))));
+      el('div', { class: 'mb-l' }, withArt(bigBtn('map', 'Map-Editor', 'teal', () => Editor.open()), 'card-editor'), withArt(bigBtn('gamepad', 'Minispiele', 'purple', showMinigames), 'card-mini')),
+      el('div', { class: 'mb-r' }, withArt(bigBtn('boss', 'Boss-Kampf', 'red' + (lv < 12 ? ' locked' : ''), () => lv >= 12 ? showSetup({ kind: 'boss' }) : toast('Boss-Kampf wird ab Level 12 freigeschaltet (du bist Level ' + lv + ')', 'lock'), lv < 12 ? el('span', { class: 'lockb' }, icon('lock', 26), 'Lv 12') : null), 'card-boss'),
+        withArt(bigBtn('zombie', 'Survival', 'green', () => showSetup({ kind: 'survival' })), 'card-survival'))));
 }
 
 /* ---------- Sprachauswahl ---------- */

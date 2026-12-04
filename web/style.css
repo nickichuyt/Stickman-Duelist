@@ -343,3 +343,10 @@ kbd { background: #fff; color: var(--ol); border-radius: 7px; padding: 2px 8px; 
   .shopgrid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .bigcode { font-size: 38px; }
 }
+
+/* Gemalte Bilder in den Menüknöpfen (Alpha 1.5) */
+.bigbtn.hasart { overflow: visible; isolation: isolate; }
+.bigbtn .bart { position: absolute; inset: 0; border-radius: inherit; z-index: -1; background-size: cover; background-position: center;
+  -webkit-mask-image: linear-gradient(90deg, transparent 18%, #000 70%); mask-image: linear-gradient(90deg, transparent 18%, #000 70%); opacity: .95; pointer-events: none; }
+.m-right .bigbtn .bart { -webkit-mask-image: linear-gradient(90deg, #000 30%, transparent 82%); mask-image: linear-gradient(90deg, #000 30%, transparent 82%); }
+.bigbtn.hasart > *:not(.bart):not(.lockb):not(.dotnew) { position: relative; }

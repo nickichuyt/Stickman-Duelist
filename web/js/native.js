@@ -11,6 +11,7 @@
      2, farbe, dicke, geschlossen, rund, n, x1,y1 …   Linienzug
      3, farbe, cx, cy, r                     gefüllter Kreis
      5, farbeOben, farbeUnten, x0,y0 … x3,y3 Viereck mit senkrechtem Verlauf
+     6, textur, deckkraft, x0,y0,u0,v0 … x3,y3,u3,v3   Viereck mit Bild (Textur vorher per sdTex übergeben)
    Farbe = r·2^24 + g·2^16 + b·2^8 + a (je 0–255). */
 const NativeRender = {
   available() { return !!(window.webkit && webkit.messageHandlers && webkit.messageHandlers.sdRender); },
@@ -185,4 +186,9 @@ class NativeRec {
   strokeText(t, x, y, mw) { this.syncText(); mw == null ? this.real.strokeText(t, x, y) : this.real.strokeText(t, x, y, mw); }
   measureText(t) { this.real.font = this.font; return this.real.measureText(t); }
   drawImage() { }
+  texQuad(id, x, y, w, h, u0, v0, u1, v1) {
+    if (!id) return;
+    const a = this.tp(x, y), b = this.tp(x + w, y), c = this.tp(x + w, y + h), d = this.tp(x, y + h);
+    this.out.push(6, id, this.globalAlpha, a[0], a[1], u0, v0, b[0], b[1], u1, v0, c[0], c[1], u1, v1, d[0], d[1], u0, v1);
+  }
 }

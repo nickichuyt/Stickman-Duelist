@@ -122,7 +122,8 @@ class Fighter {
     const lean = clamp(this.vx / 330, -1, 1) * (air ? 3 : 6) + clamp(this.accX || 0, -1, 1) * 4;
     const bob = air ? 0 : -Math.abs(Math.sin(ph)) * 2.2 * mv;
     const T = (i, tx, ty) => { P[i].tx = x + tx * s; P[i].ty = y + ty * s; };
-    T(2, lean * .2, cr + bob); T(1, d * 2 + lean * .8, -28 + cr * .85 + bob); T(0, d * 3 + lean * 1.15, -46 + cr * .8 + bob);
+    const zh = this.zombie && this.alive ? 1 : 0;   // Zombies gehen gebückt
+    T(2, lean * .2, cr + bob); T(1, d * (2 + zh * 6) + lean * .8, -28 + zh * 3 + cr * .85 + bob); T(0, d * (3 + zh * 11) + lean * 1.15, -46 + zh * 6 + cr * .8 + bob);
     if (air) {
       const up = clamp(-this.vy / 900, -1, 1);
       if (up > 0) { T(7, d * 8, 10 - up * 4); T(8, d * 2, 26 - up * 6); T(9, -d * 3, 14 - up * 3); T(10, -d * 9, 28 - up * 5); }   // steigen: Beine anziehen
@@ -144,7 +145,8 @@ class Fighter {
     else {
       // freier Arm: pendelt gegen die Beine, beim Fallen nach oben (Balance)
       const fallUp = air && this.vy > 200 ? -.9 * Math.min(1, (this.vy - 200) / 900) * ds : 0;
-      arm(Bk[0], Bk[1], (ds > 0 ? Math.PI * .65 : Math.PI * .35) + Math.sin(ph) * .55 * mv * ds + fallUp, .9);
+      if (this.zombie) arm(Bk[0], Bk[1], (ds > 0 ? -.12 : Math.PI + .12) + Math.sin(ph * .7 + 1) * .12, 1);   // Arme nach vorn gestreckt
+      else arm(Bk[0], Bk[1], (ds > 0 ? Math.PI * .65 : Math.PI * .35) + Math.sin(ph) * .55 * mv * ds + fallUp, .9);
     }
   }
   updRag(dt) {
@@ -178,7 +180,7 @@ class Fighter {
     if (!this.alive) return;
     if (this.mods.hpRegen && !G.rules.noHP) this.hp = Math.min(this.maxHp, this.hp + this.mods.hpRegen * dt);
     for (let i = 0; i < 2; i++) { this.cd[i] -= dt; for (const k in this.skCd[i]) this.skCd[i][k] -= dt; }
-    this.hitCd -= dt; this.portalCd -= dt; this.spikeCd -= dt; if (this.hpShowT > 0) this.hpShowT -= dt; if (this.shieldFlash > 0) this.shieldFlash -= dt;
+    this.hitCd -= dt; this.portalCd -= dt; this.spikeCd -= dt; if (this.hpShowT > 0) this.hpShowT -= dt; if (this.flashT > 0) this.flashT -= dt; if (this.shieldFlash > 0) this.shieldFlash -= dt;
     if (st.grabbed > 0) { this.vx = this.vy = 0; this.updRag(dt); return; }
     const inp = this.input, R = G.rules, zg = R.zeroG, P = G.P;
     const cdn = G.mode && G.mode.countdown > 0;
@@ -468,7 +470,7 @@ function hurt(o, dmg, kx, ky, src, opt = {}) {
   if (src && src !== o && src.pts) { o.lastHit = src; o.lastHitT = G.time; }
   if (src && src.mods && src.mods.lifesteal && src.alive) src.hp = Math.min(src.maxHp, src.hp + dmg * src.mods.lifesteal);
   if (G.rules.noHP) o.dmgPct += dmg < 9000 ? dmg : 60; else o.hp -= dmg;
-  if (dmg > 0) o.hpShowT = 2.5;
+  if (dmg > 0) { o.hpShowT = 2.5; o.flashT = .1; }
   if (dmg > 0) {
     if (!opt.dot) { burst(o.pts[1].x, o.pts[1].y, o.color, 6, 260, 4, .4); Sfx.play('hit'); G.shake = Math.min(14, G.shake + dmg / 4); }
     if (Save.data.settings.dmgNums && dmg < 9000) fxText(o.x + rand(-10, 10), o.y - 70 * o.s, G.rules.noHP ? Math.round(o.dmgPct) + '%' : '-' + Math.round(dmg), opt.dot ? '#fa5' : '#fff', opt.dot ? 13 : 18);
