@@ -257,7 +257,8 @@ class Fighter {
     else if (Math.abs(this.input.x) > .2) this.dir = Math.sign(this.input.x);
     for (let i = 0; i < 2; i++) {
       const w = this.weapons[i]; if (!w || this.swing[i]) continue;
-      const rest = w.attack.t === 'melee' && !ms ? a - this.dir * (i ? .5 : .95) : a;   // mit Maus: Spitze genau zum Zeiger
+      // Ruhehaltung: Waffe zeigt nach vorne zum Ziel (nicht senkrecht), nur leicht angehoben; mit Maus genau zum Zeiger
+      const rest = w.attack.t === 'melee' && !ms ? a - this.dir * (i ? .1 : .18) : a;
       this.wAng[i] = angLerp(this.wAng[i], rest, ms ? .5 : .3);
     }
   }
@@ -347,7 +348,8 @@ class Fighter {
     const w = this.weapons[i]; if (!w || this.cd[i] > 0) return;
     const a = w.attack, cdm = this.mods.cd * (G.rules.turbo ? .8 : 1) * (1 - .04 * (this.wLv[i] || 0));
     this.cd[i] = a.cd * cdm * (this.isBoss ? 1.3 : 1);
-    if (a.t === 'melee') { this.swingSide = -(this.swingSide || 1); this.swing[i] = { t: 0, dur: a.dur, a, w, hit: new Set(), side: this.swingSide }; Sfx.play('swing'); }
+    // Nahkampf: immer derselbe Schlag von oben nach vorne-unten (Hand führt die Waffe, Vorderseite voran) – keine Rückhand
+    if (a.t === 'melee') { this.swing[i] = { t: 0, dur: a.dur, a, w, hit: new Set(), side: 1 }; Sfx.play('swing'); }
     else if (a.t === 'shoot') {
       const h = this.pts[this.hands[i]]; fireProj(this, a.proj, h.x, h.y, this.aim, w, i); Sfx.play('shoot'); this.wAng[i] = this.aim - this.dir * .25;
     } else if (a.t === 'beam') doBeam(this, { dmg: a.dmg * dmgMult(this, i), knock: a.knock, len: a.len, st: a.st, color: w.color, hand: i });

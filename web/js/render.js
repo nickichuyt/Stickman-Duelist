@@ -426,21 +426,21 @@ function drawLook(c, look, col, L, s) {
   c.lineCap = 'round';
   switch (look) {
     case 'blade': line(-6 * S, 0, 8 * S, 0, wood, 4); line(8 * S, -7 * S, 8 * S, 7 * S, '#c9a227', 3); poly(col, 8 * S, -3 * S, L - 9 * S, -3 * S, L, 0, L - 9 * S, 3 * S, 8 * S, 3 * S); break;
-    case 'katana': line(-8 * S, 0, 8 * S, 0, '#222', 4); circ(8 * S, 0, 4 * S, '#c9a227'); c.strokeStyle = col; lw(3.5); c.beginPath(); c.moveTo(9 * S, 0); c.quadraticCurveTo(L * .6, -4 * S, L, -7 * S); c.stroke(); break;
+    case 'katana': line(-3 * S, 0, 8 * S, 0, '#222', 4); circ(8 * S, 0, 4 * S, '#c9a227'); c.strokeStyle = col; lw(3.5); c.beginPath(); c.moveTo(9 * S, 0); c.quadraticCurveTo(L * .6, -4 * S, L, -7 * S); c.stroke(); break;
     case 'dblade': line(-L * .5, 0, L * .5, 0, '#ccc', 3); c.shadowColor = col; c.shadowBlur = 12; line(6 * S, 0, L, 0, col, 4.5); line(-6 * S, 0, -L * .6, 0, col, 4.5); line(6 * S, 0, L, 0, '#fff', 1.5); c.shadowBlur = 0; break;
     case 'rapier': line(-6 * S, 0, 6 * S, 0, '#555', 3); c.strokeStyle = '#c9a227'; lw(2); c.beginPath(); c.arc(6 * S, 0, 6 * S, -1.5, 1.5); c.stroke(); line(6 * S, 0, L, 0, col, 2); break;
-    case 'scythe': line(-14 * S, 0, L, 0, wood, 3.5); c.fillStyle = col; c.beginPath(); c.moveTo(L, 0); c.quadraticCurveTo(L - 10 * S, -30 * S, L - 42 * S, -30 * S); c.quadraticCurveTo(L - 18 * S, -18 * S, L - 4 * S, 0); c.fill(); break;
-    case 'axe': case 'baxe': line(-8 * S, 0, L, 0, wood, 4); poly(col, L - 22 * S, -3 * S, L - 6 * S, -18 * S, L, -4 * S, L, 4 * S, L - 6 * S, 18 * S, L - 22 * S, 3 * S); if (look === 'baxe') poly(col, L - 22 * S, 0, L - 34 * S, -12 * S, L - 34 * S, 12 * S); break;
+    case 'scythe': line(-3 * S, 0, L, 0, wood, 3.5); c.fillStyle = col; c.beginPath(); c.moveTo(L, 0); c.quadraticCurveTo(L - 10 * S, -30 * S, L - 42 * S, -30 * S); c.quadraticCurveTo(L - 18 * S, -18 * S, L - 4 * S, 0); c.fill(); break;
+    case 'axe': case 'baxe': line(-3 * S, 0, L, 0, wood, 4); poly(col, L - 22 * S, -3 * S, L - 6 * S, -18 * S, L, -4 * S, L, 4 * S, L - 6 * S, 18 * S, L - 22 * S, 3 * S); if (look === 'baxe') poly(col, L - 22 * S, 0, L - 34 * S, -12 * S, L - 34 * S, 12 * S); break;
     case 'hammer': line(-6 * S, 0, L - 10 * S, 0, wood, 4); c.fillStyle = col; c.fillRect(L - 18 * S, -14 * S, 18 * S, 28 * S); c.fillStyle = '#666'; c.fillRect(L - 18 * S, -14 * S, 4 * S, 28 * S); break;
     case 'pick': line(-6 * S, 0, L, 0, wood, 4); c.strokeStyle = col; lw(5); c.beginPath(); c.moveTo(L - 4 * S, -22 * S); c.quadraticCurveTo(L + 6 * S, 0, L - 4 * S, 22 * S); c.stroke(); break;
     case 'spear': case 'lance': case 'trident': case 'flance':
-      line(-20 * S, 0, L - 12 * S, 0, look === 'lance' ? '#99a' : wood, look === 'lance' ? 6 : 3.5);
+      line(-3 * S, 0, L - 12 * S, 0, look === 'lance' ? '#99a' : wood, look === 'lance' ? 6 : 3.5);
       if (look === 'trident') { poly(col, L - 14 * S, -2 * S, L, 0, L - 14 * S, 2 * S); line(L - 14 * S, -9 * S, L - 14 * S, 9 * S, col, 3); line(L - 14 * S, -9 * S, L - 2 * S, -9 * S, col, 3); line(L - 14 * S, 9 * S, L - 2 * S, 9 * S, col, 3); }
       else if (look === 'lance') poly(col, L - 50 * S, -8 * S, L, 0, L - 50 * S, 8 * S);
       else if (look === 'flance') { c.shadowColor = '#f60'; c.shadowBlur = 18; poly('#ffb020', L - 40 * S, -8 * S, L, 0, L - 40 * S, 8 * S); poly('#f40', L - 30 * S, -4 * S, L - 4 * S, 0, L - 30 * S, 4 * S); c.shadowBlur = 0; }
       else poly(col, L - 16 * S, -6 * S, L + 2 * S, 0, L - 16 * S, 6 * S);
       break;
-    case 'staff': line(-L * .4, 0, L, 0, col, 4); circ(L, 0, 4 * S, '#c9a227'); circ(-L * .4, 0, 4 * S, '#c9a227'); break;
+    case 'staff': line(-3 * S, 0, L, 0, col, 4); circ(L, 0, 4 * S, '#c9a227'); circ(-3 * S, 0, 4 * S, '#c9a227'); break;
     case 'dagger': line(-4 * S, 0, 5 * S, 0, '#333', 4); line(5 * S, -5 * S, 5 * S, 5 * S, '#999', 2); poly(col, 5 * S, -3 * S, L, 0, 5 * S, 3 * S); break;
     case 'nunchuck': line(0, 0, L * .45, 0, col, 4); line(L * .45, 0, L * .55, 6 * S, '#999', 1.5); line(L * .55, 6 * S, L, 6 * S + Math.sin(G.time * 20) * 8 * S, col, 4); break;
     case 'glove': circ(6 * S, 0, 10 * S, col); circ(9 * S, -5 * S, 5 * S, '#fff3'); c.fillStyle = '#fff'; c.fillRect(-4 * S, -6 * S, 4 * S, 12 * S); break;
@@ -449,13 +449,13 @@ function drawLook(c, look, col, L, s) {
     case 'shield': c.fillStyle = col; c.beginPath(); c.ellipse(6 * S, 0, 7 * S, 20 * S, 0, 0, TAU); c.fill(); c.strokeStyle = '#c9a227'; lw(3); c.stroke(); circ(6 * S, 0, 4 * S, '#c9a227'); break;
     case 'saw': line(0, 0, L - 14 * S, 0, '#666', 4); c.save(); c.translate(L - 14 * S, 0); c.rotate(G.time * 25); c.fillStyle = col; c.beginPath(); for (let i = 0; i < 16; i++) { const a = i * TAU / 16, r = i % 2 ? 11 * S : 15 * S; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.fill(); circ(0, 0, 3 * S, '#333'); c.restore(); break;
     case 'flail': line(-6 * S, 0, 14 * S, 0, wood, 4); c.strokeStyle = '#999'; lw(1.5); c.beginPath(); c.moveTo(14 * S, 0); c.quadraticCurveTo(L * .6, 10 * S, L - 10 * S, 0); c.stroke(); circ(L - 10 * S, 0, 9 * S, col); for (let i = 0; i < 8; i++) { const a = i * TAU / 8; line(L - 10 * S, 0, L - 10 * S + Math.cos(a) * 14 * S, Math.sin(a) * 14 * S, col, 2); } break;
-    case 'lsword': line(-8 * S, 0, 6 * S, 0, '#888', 5); c.shadowColor = col; c.shadowBlur = 18; line(6 * S, 0, L, 0, col, 6); line(6 * S, 0, L, 0, '#fff', 2); c.shadowBlur = 0; break;
+    case 'lsword': line(-3 * S, 0, 6 * S, 0, '#888', 5); c.shadowColor = col; c.shadowBlur = 18; line(6 * S, 0, L, 0, col, 6); line(6 * S, 0, L, 0, '#fff', 2); c.shadowBlur = 0; break;
     case 'yoyo': c.strokeStyle = '#fff8'; lw(1); c.beginPath(); c.moveTo(0, 0); c.lineTo(L * .3, 0); c.stroke(); circ(L * .3, 0, 8 * S, col); circ(L * .3, 0, 3 * S, '#fff'); break;
     case 'boot': c.fillStyle = col; c.fillRect(-2 * S, -7 * S, 12 * S, 14 * S); c.fillRect(6 * S, -7 * S, 10 * S, 8 * S); c.fillStyle = '#222'; c.fillRect(-2 * S, 5 * S, 18 * S, 3 * S); break;
     case 'icecream': line(-4 * S, 0, 6 * S, 0, '#a77', 3); poly('#e0b070', 4 * S, -7 * S, 4 * S, 7 * S, 24 * S, 0); circ(28 * S, 0, 8 * S, col); circ(36 * S, -3 * S, 6 * S, '#8ef'); break;
     case 'lollipop': line(-4 * S, 0, L - 12 * S, 0, '#fff', 3); circ(L - 4 * S, 0, 12 * S, col); c.strokeStyle = '#fff'; lw(2); c.beginPath(); for (let a = 0; a < 12; a += .4) c.lineTo(L - 4 * S + Math.cos(a) * a * .9 * S, Math.sin(a) * a * .9 * S); c.stroke(); break;
     case 'bow': c.strokeStyle = col; lw(3); c.beginPath(); c.arc(-6 * S, 0, 20 * S, -1.2, 1.2); c.stroke(); line(Math.cos(1.2) * 20 * S - 6 * S, -Math.sin(1.2) * 20 * S, Math.cos(1.2) * 20 * S - 6 * S, Math.sin(1.2) * 20 * S, '#eee', 1); break;
-    case 'crossbow': line(-8 * S, 0, 20 * S, 0, wood, 5); c.strokeStyle = col; lw(3); c.beginPath(); c.arc(4 * S, 0, 16 * S, -1.3, 1.3); c.stroke(); break;
+    case 'crossbow': line(-3 * S, 0, 20 * S, 0, wood, 5); c.strokeStyle = col; lw(3); c.beginPath(); c.arc(4 * S, 0, 16 * S, -1.3, 1.3); c.stroke(); break;
     case 'rifle': c.fillStyle = col; c.fillRect(-10 * S, -3 * S, 46 * S, 6 * S); c.fillRect(-10 * S, 0, 8 * S, 9 * S); c.fillStyle = '#222'; c.fillRect(8 * S, -9 * S, 14 * S, 5 * S); break;
     case 'pistol': c.fillStyle = col; c.fillRect(0, -4 * S, 20 * S, 7 * S); c.fillRect(0, 0, 6 * S, 11 * S); break;
     case 'plasma': c.fillStyle = '#334'; c.fillRect(0, -5 * S, 22 * S, 10 * S); c.shadowColor = col; c.shadowBlur = 12; circ(22 * S, 0, 4 * S, col); c.shadowBlur = 0; c.fillRect(0, 0, 6 * S, 11 * S); break;
