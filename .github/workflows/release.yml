@@ -3,17 +3,18 @@ name: Release
 # Baut Linux (.AppImage/.deb), Windows (.exe), Android (.apk, unsigniert) und iOS (.ipa, unsigniert)
 # und veröffentlicht es. Start: Actions → Release → Run workflow.
 # Arten (Eingabe "kind") mit festem Tag-Schema:
-#   alpha    → Tag alpha-X.Y      (z. B. alpha-1.6)   GitHub: Pre-Release, Titel „Alpha X.Y“
-#   pre      → Tag pre-X.Y.Z      (z. B. pre-2.0.0)   GitHub: Pre-Release, Titel „Pre-Release X.Y.Z“ (Release-Kandidat)
-#   release  → Tag vX.Y.Z         (z. B. v2.0.0)      GitHub: vollwertiges Release, als „Latest“ markiert
+#   pre-alpha → Tag pre-alpha-X.Y (z. B. pre-alpha-1.0) GitHub: Pre-Release, Titel „Pre-Alpha X.Y“ (frühe Vorabversion)
+#   alpha     → Tag alpha-X.Y     (z. B. alpha-1.6)     GitHub: Pre-Release, Titel „Alpha X.Y“
+#   release   → Tag vX.Y.Z        (z. B. v2.0.0)        GitHub: vollwertiges Release, als „Latest“ markiert
+# Reihenfolge: pre-alpha → alpha → release
 # Jedes Paket wird vor dem Hochladen auf das richtige App-Logo geprüft (tools/verify_icons.py).
 on:
   workflow_dispatch:
     inputs:
       kind:
-        description: 'Art: alpha (Tag alpha-X.Y), pre (Tag pre-X.Y.Z) oder release (Tag vX.Y.Z)'
+        description: 'Art: pre-alpha (Tag pre-alpha-X.Y), alpha (Tag alpha-X.Y) oder release (Tag vX.Y.Z)'
         type: choice
-        options: [alpha, pre, release]
+        options: [pre-alpha, alpha, release]
         default: alpha
       tag:
         description: 'Release-Tag'
@@ -48,7 +49,7 @@ jobs:
         run: |
           case "$KIND" in
             alpha)   PAT='^alpha-[0-9]+\.[0-9]+(\.[0-9]+)?$' ;;
-            pre)     PAT='^pre-[0-9]+\.[0-9]+\.[0-9]+$' ;;
+            pre-alpha) PAT='^pre-alpha-[0-9]+\.[0-9]+(\.[0-9]+)?$' ;;
             release) PAT='^v[0-9]+\.[0-9]+\.[0-9]+$' ;;
             *) echo "Unbekannte Art: $KIND"; exit 1 ;;
           esac
@@ -308,10 +309,10 @@ jobs:
           LAN: Ein Gerät hostet (LAN → Spiel hosten), die anderen treten mit IP + Raum-Code bei (Port 8765, selbes WLAN).
           EOF
           gh release delete "$TAG" -R "$GITHUB_REPOSITORY" -y 2>/dev/null || true
-          V="${TAG#alpha-}"; V="${V#pre-}"; V="${V#v}"
+          V="${TAG#pre-alpha-}"; V="${V#alpha-}"; V="${V#v}"
           case "$KIND" in
             alpha)   ART="Alpha $V (Testversion)";              FLAGS="--prerelease --latest=false"; DEF="Stickman Duelist Alpha $V" ;;
-            pre)     ART="Pre-Release $V (Release-Kandidat)";   FLAGS="--prerelease --latest=false"; DEF="Stickman Duelist Pre-Release $V" ;;
+            pre-alpha) ART="Pre-Alpha $V (frühe Vorabversion)"; FLAGS="--prerelease --latest=false"; DEF="Stickman Duelist Pre-Alpha $V" ;;
             release) ART="Version $V";                          FLAGS="--latest";                    DEF="Stickman Duelist $V" ;;
           esac
           sed -i "s/__ART__/$ART/" notes.md
