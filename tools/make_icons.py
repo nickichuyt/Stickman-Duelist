@@ -11,7 +11,7 @@ import sys
 
 from PIL import Image, ImageDraw
 
-BG = (29, 33, 46, 255)  # Hintergrundfarbe aus dem Logo
+BG = (31, 25, 94, 255)  # Hintergrundfarbe aus dem Logo (Rand, dunkles Blauviolett)
 DENS = {'mdpi': 1, 'hdpi': 1.5, 'xhdpi': 2, 'xxhdpi': 3, 'xxxhdpi': 4}
 
 
