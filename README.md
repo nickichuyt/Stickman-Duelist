@@ -11,6 +11,9 @@ Neues Release bauen: Workflow „Release“ manuell starten (GitHub Actions, `.g
 - **Mit LAN:** `./start.sh` (oder `python3 server.py`) → http://localhost:8765. Andere Geräte im WLAN öffnen `http://<IP>:8765` → LAN → Raum-Code eingeben.
 
 ## Steuerung
+**Ein-Stick-Steuerung** (Touch und Controller, Standard): Stick halten = laufen, angegriffen und geschossen wird automatisch,
+sobald ein Treffer möglich ist; hoch = Sprung, runter = Schild, Stick loslassen = Skill. Abschaltbar unter Einstellungen.
+
 Die Steuerung wird **automatisch erkannt**: Tastatur, Controller und Touch funktionieren ohne Einstellung.
 Greift bei mehreren Spielern jemand zu einem Controller, fragt das Spiel, welcher Spieler das ist (nicht im Solo-Spiel und nicht bei einem einzelnen Spieler im LAN).
 Alle Tasten und Controller-Knöpfe lassen sich unter **Einstellungen → Tastenbelegung** neu belegen.
@@ -30,6 +33,11 @@ Hoch halten lädt den Sprung – voll geladen wird man hochgeschleudert. Früh l
 Richtung in der Luft lenkt, runter in der Luft = schneller fallen. Ein Skill-Druck kurz vor Ende der Abklingzeit wird vorgemerkt.
 Runter halten am Boden = Energieschild: hält **3 Treffer** (lange Abklingzeit).
 HP erscheint nur über dem Kopf, wenn jemand getroffen wird. Esc oder Pause-Knopf = Pause.
+
+## Grafik
+Hintergründe, Plattform-Texturen, Menübilder und Waffenbilder sind gemalt (Gemini) und liegen unter `web/assets/art/`.
+Neue Bilder: in `~/Schreibtisch/Claude CODE/Zur Bearbeitung/gemini/` ablegen (Namen siehe `docs/GEMINI-PROMPTS.md`) und
+`python3 tools/import_art.py` ausführen; Waffenbögen auf Magenta zerlegt `tools/sheet_split.py`. Fehlt ein Bild, zeichnet das Spiel selbst.
 
 ## LAN & SuperLAN
 - **LAN-Duell** (Battle-Modi): bis zu 4 Spieler auf mehreren Geräten im selben WLAN.

@@ -83,12 +83,16 @@ navigator.getGamepads = () => [window.__pad];`;
   const prep = (ex, w) => t.evaluate(([ex, w]) => {
     const f = G.fighters[0], e = G.fighters[1]; f.weapons = [WMAP[w]]; f.skCd = [{}, {}]; G.mode.over = false;
     for (const o of G.fighters) if (!o.alive) reviveF(o, [f.x + 2000, f.y]);
-    for (const o of G.fighters.slice(1)) { o.ai = 0; o.x = f.x + 2000; }
+    f.hp = f.maxHp = 9999; G.mode.countdown = 0;
+    // nur ein Gegner, der fest an seiner Stelle schwebt (fällt nicht herunter, Runde endet nicht)
+    G.fighters = [f, e]; e.ai = 0; e.alive = true;
+    e.update = function () { this.vx = this.vy = 0; this.pose(); for (const p of this.pts) { p.x = p.px = p.tx; p.y = p.py = p.ty; } };
     e.x = f.x + ex; e.y = f.y; e.vx = e.vy = 0; e.hp = e.maxHp = 9999;
     window._sk = 0; if (!f._skw) { const o = f.skill.bind(f); f.skill = (...a) => { if (f.input.skl) _sk++; return o(...a); }; f._skw = 1; }
   }, [ex, w]);
-  await prep(55, 'sword'); await t.waitForTimeout(250);
-  r = await t.evaluate(() => ({ atk: G.fighters[0].input.atk, auto: G.fighters[0].input.auto, swing: !!G.fighters[0].swing[0] || G.fighters[0].input.atk }));
+  await prep(55, 'sword');
+  // über 0,4 s mitschreiben (der Gegner fliegt nach dem ersten Treffer weg, ein Einzelwert wäre Zufall)
+  r = await t.evaluate(() => new Promise(res => { const f = G.fighters[0]; let atk = false, auto = false, n = 0; const iv = setInterval(() => { atk = atk || f.input.atk; auto = auto || f.input.auto; if (++n > 24) { clearInterval(iv); res({ atk, auto }); } }, 16); }));
   ok('Ein-Stick: Nahkampf schlägt automatisch zu, wenn er trifft', r.atk && r.auto, r);
   await prep(900, 'sword'); await t.waitForTimeout(150);
   r = await t.evaluate(() => ({ atk: G.fighters[0].input.atk }));
@@ -103,13 +107,13 @@ navigator.getGamepads = () => [window.__pad];`;
   await touch('touchend', [{ id: 7, x: 0, y: 0 }]); await t.waitForTimeout(150);
   r = await t.evaluate(() => ({ sk: _sk, x: G.fighters[0].input.x }));
   ok('Ein-Stick: überall greifbar, halten = laufen, loslassen = Skill', moved && r.sk >= 1, r);
-  await t.evaluate(() => { _sk = 0; }); await touch('touchstart', [{ id: 8, x: L.joy.x, y: L.joy.y }]); await touch('touchmove', [{ id: 8, x: L.joy.x, y: L.joy.y + 80 }]); await t.waitForTimeout(250);
+  await prep(900, 'sword'); await touch('touchstart', [{ id: 8, x: L.joy.x, y: L.joy.y }]); await touch('touchmove', [{ id: 8, x: L.joy.x, y: L.joy.y + 80 }]); await t.waitForTimeout(250);
   r = await t.evaluate(() => ({ sh: G.fighters[0].shielding })); await touch('touchend', [{ id: 8, x: 0, y: 0 }]); await t.waitForTimeout(150);
   r.sk = await t.evaluate(() => _sk);
   ok('Ein-Stick: runter = Schild, danach kein Skill', r.sh && r.sk === 0, r);
   await t.screenshot({ path: 'tests/shots/touch-onestick.png' });
   // --- klassische Knöpfe (Einstellung aus) ---
-  await t.evaluate(() => { Save.data.settings.oneStick = false; for (const o of G.fighters.slice(1)) o.ai = 2; });
+  await prep(900, 'sword'); await t.evaluate(() => { Save.data.settings.oneStick = false; });
   await touch('touchstart', [{ id: 1, x: L.joy.x, y: L.joy.y }]); await touch('touchmove', [{ id: 1, x: L.joy.x + 80, y: L.joy.y }]);
   await touch('touchstart', [{ id: 2, x: L.atk.x, y: L.atk.y }]);
   await t.waitForTimeout(200);
