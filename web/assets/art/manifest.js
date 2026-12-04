@@ -28,6 +28,7 @@ window.ART_FILES = [
   'obj-crate.webp',
   'tile-cave.webp',
   'tile-desert.webp',
+  'tile-forest.webp',
   'tile-graveyard.webp',
   'tile-ice.webp',
   'tile-lava.webp',
