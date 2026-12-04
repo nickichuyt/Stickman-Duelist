@@ -1,15 +1,24 @@
 name: Release
 
 # Baut Linux (.AppImage/.deb), Windows (.exe), Android (.apk, unsigniert) und iOS (.ipa, unsigniert)
-# und veröffentlicht alles als Pre-Release. Start: Actions → Release → Run workflow.
+# und veröffentlicht es. Start: Actions → Release → Run workflow.
+# Arten (Eingabe "kind") mit festem Tag-Schema:
+#   alpha    → Tag alpha-X.Y      (z. B. alpha-1.6)   GitHub: Pre-Release, Titel „Alpha X.Y“
+#   pre      → Tag pre-X.Y.Z      (z. B. pre-2.0.0)   GitHub: Pre-Release, Titel „Pre-Release X.Y.Z“ (Release-Kandidat)
+#   release  → Tag vX.Y.Z         (z. B. v2.0.0)      GitHub: vollwertiges Release, als „Latest“ markiert
 # Jedes Paket wird vor dem Hochladen auf das richtige App-Logo geprüft (tools/verify_icons.py).
 on:
   workflow_dispatch:
     inputs:
+      kind:
+        description: 'Art: alpha (Tag alpha-X.Y), pre (Tag pre-X.Y.Z) oder release (Tag vX.Y.Z)'
+        type: choice
+        options: [alpha, pre, release]
+        default: alpha
       tag:
         description: 'Release-Tag'
         required: true
-        default: 'pre-1.0.0'
+        default: 'alpha-1.6'
       ios_runner:
         description: 'macOS-Runner für iOS (macos-15-intel ist meist sofort frei)'
         required: true
@@ -28,9 +37,25 @@ permissions:
 
 env:
   TAG: ${{ github.event.inputs.tag || github.ref_name }}
+  KIND: ${{ github.event.inputs.kind || 'alpha' }}
 
 jobs:
+  check:
+    # Tag muss zur Art passen – sonst gar nicht erst bauen
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tag-Schema prüfen
+        run: |
+          case "$KIND" in
+            alpha)   PAT='^alpha-[0-9]+\.[0-9]+(\.[0-9]+)?$' ;;
+            pre)     PAT='^pre-[0-9]+\.[0-9]+\.[0-9]+$' ;;
+            release) PAT='^v[0-9]+\.[0-9]+\.[0-9]+$' ;;
+            *) echo "Unbekannte Art: $KIND"; exit 1 ;;
+          esac
+          if ! echo "$TAG" | grep -Eq "$PAT"; then echo "::error::Tag '$TAG' passt nicht zur Art '$KIND' (erwartet: $PAT)"; exit 1; fi
+          echo "OK: $KIND / $TAG"
   linux:
+    needs: check
     runs-on: ubuntu-22.04
     steps:
       - name: Code holen (Repo nutzt SHA-256, daher git clone statt actions/checkout)
@@ -60,6 +85,7 @@ jobs:
         with: { name: linux, path: out/* }
 
   windows:
+    needs: check
     runs-on: windows-latest
     steps:
       - name: Code holen (Repo nutzt SHA-256, daher git clone statt actions/checkout)
@@ -80,6 +106,7 @@ jobs:
         with: { name: windows, path: out/* }
 
   android:
+    needs: check
     runs-on: ubuntu-22.04
     steps:
       - name: Code holen (Repo nutzt SHA-256, daher git clone statt actions/checkout)
@@ -137,6 +164,7 @@ jobs:
         with: { name: android, path: out/* }
 
   ios:
+    needs: check
     runs-on: ${{ github.event.inputs.ios_runner || 'macos-15-intel' }}
     timeout-minutes: 60
     steps:
@@ -254,13 +282,13 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with: { path: dist, merge-multiple: true }
-      - name: Pre-Release veröffentlichen
+      - name: Veröffentlichen (Alpha / Pre-Release / Release)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -la dist
           cat > notes.md <<'EOF'
-          ## Stickman Duelist – Vorabversion
+          ## Stickman Duelist – __ART__
 
           Ragdoll-Stickman-Duelle · 67 Waffen · 46 Arenen · 1–4 Spieler lokal · SuperLAN bis 32 Spieler (PC und starke iPads) · CPU · Minispiele · Map-Editor. Läuft komplett offline.
           Sprachen: Deutsch, English, Русский, Español, 中文 (Auswahl im Namens-Dialog oder in den Einstellungen).
@@ -280,5 +308,12 @@ jobs:
           LAN: Ein Gerät hostet (LAN → Spiel hosten), die anderen treten mit IP + Raum-Code bei (Port 8765, selbes WLAN).
           EOF
           gh release delete "$TAG" -R "$GITHUB_REPOSITORY" -y 2>/dev/null || true
-          TITLE="${{ github.event.inputs.name }}"; [ -z "$TITLE" ] && TITLE="Stickman Duelist $TAG"
-          gh release create "$TAG" -R "$GITHUB_REPOSITORY" --prerelease --title "$TITLE" --notes-file notes.md dist/*
+          V="${TAG#alpha-}"; V="${V#pre-}"; V="${V#v}"
+          case "$KIND" in
+            alpha)   ART="Alpha $V (Testversion)";              FLAGS="--prerelease --latest=false"; DEF="Stickman Duelist Alpha $V" ;;
+            pre)     ART="Pre-Release $V (Release-Kandidat)";   FLAGS="--prerelease --latest=false"; DEF="Stickman Duelist Pre-Release $V" ;;
+            release) ART="Version $V";                          FLAGS="--latest";                    DEF="Stickman Duelist $V" ;;
+          esac
+          sed -i "s/__ART__/$ART/" notes.md
+          TITLE="${{ github.event.inputs.name }}"; [ -z "$TITLE" ] && TITLE="$DEF"
+          gh release create "$TAG" -R "$GITHUB_REPOSITORY" $FLAGS --title "$TITLE" --notes-file notes.md dist/*

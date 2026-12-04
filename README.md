@@ -4,7 +4,7 @@ Ragdoll-Stickman-Duelle im Browser – lokal 1–4 Spieler, CPU-Gegner, LAN (Bet
 
 ## Download
 Fertige Apps unter **Releases**: Linux (.AppImage/.deb), Windows (Setup/portable .exe), Android (.apk, unsigniert), iOS (.ipa, unsigniert). Alles läuft offline.
-Neues Release bauen: Workflow „Release“ manuell starten (GitHub Actions, `.github/workflows/release.yml`).
+Neues Release bauen: Workflow „Release“ manuell starten (Art `alpha` → Tag `alpha-X.Y`, `pre` → `pre-X.Y.Z`, `release` → `vX.Y.Z`; nur `release` wird als „Latest“ markiert) (GitHub Actions, `.github/workflows/release.yml`).
 
 ## Starten (Quellcode)
 - **Offline:** `web/index.html` im Browser öffnen (alles außer LAN funktioniert).
