@@ -224,7 +224,8 @@ function drawPlatform(c, b, th) {
   const relic = b.t === 'relic' || b.t === 'falling', body = relic ? (b.col || '#8a6') : th.block, top = relic ? '#ffffff55' : th.top;
   const r = Math.min(7, b.h / 2, b.w / 2), wall = b.wall || b.h > b.w * 2;
   c.fillStyle = '#00000033'; c.beginPath(); c.roundRect(b.x + 5, b.y + 7, b.w, b.h, r); c.fill();            // Schlagschatten
-  if (relic || !Art.tile(c, 'tile-' + th.key, b.x, b.y, b.w, b.h, 128)) {
+  const tiled = !relic && Art.tile(c, 'tile-' + th.key, b.x, b.y, b.w, b.h, 128);
+  if (!tiled) {
     c.fillStyle = body; c.beginPath(); c.roundRect(b.x, b.y, b.w, b.h, r); c.fill();
     const n = Math.min(40, Math.floor(b.w * b.h / 1500));                                                       // Steine/Maserung
     for (let i = 0; i < n; i++) {
@@ -258,6 +259,7 @@ function drawPlatform(c, b, th) {
       c.save(); c.shadowColor = top; c.shadowBlur = 14; c.fillStyle = top; c.fillRect(b.x, b.y, b.w, 3); c.fillRect(b.x, b.y + b.h - 2, b.w, 2); c.restore();
       break;
     case 'magma':
+      if (tiled) break;   // Textur hat schon Glutrisse
       c.fillStyle = '#ff9a3a'; for (let x = b.x + 10; x < b.x + b.w - 10; x += 34) { const o = hash1(seed + x) * 20; c.fillRect(x + o, b.y + ch + 4, 10, 2); c.fillRect(x + o + 8, b.y + ch + 6, 2, Math.min(10, b.h - ch - 8)); }
       break;
     case 'line':
