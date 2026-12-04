@@ -480,6 +480,7 @@ function showSettings() {
       el('label', { class: 'fld' }, icon('bolt', 26), el('span', {}, 'Physik-Profil'), el('select', { onchange: e => set('physics', e.target.value) }, Object.entries(Phys.presets).map(([k, p]) => el('option', { value: k, selected: s.physics === k ? 'selected' : null }, p.name)))),
       el('p', { class: 'sub' }, 'Die Retro-Profile halten ältere Physik- und Balancing-Stände spielbar.')),
     el('div', { class: 'card' }, el('h3', {}, 'Spiel'),
+      toggle('Ein-Stick-Steuerung', s.oneStick !== false, v => set('oneStick', v), 'gamepad'),
       toggle('Waffen-Upgrades im Kampf', s.upgrades, v => set('upgrades', v), 'star'), toggle('Schadenszahlen', s.dmgNums, v => set('dmgNums', v), 'info'),
       NativeRender.available() ? toggle('Natives Rendering (Swift/Metal)', s.nativeRender !== false, v => set('nativeRender', v), 'bolt') : null,
       el('label', { class: 'fld' }, icon('volume', 26), el('span', {}, 'Lautstärke'), el('input', { type: 'range', min: 0, max: 1, step: .05, value: s.volume, oninput: e => { set('volume', +e.target.value); Sfx.play('click'); } })),
@@ -487,7 +488,7 @@ function showSettings() {
     remapCard(),
     el('div', { class: 'card wide' }, el('h3', {}, 'Steuerung'),
       el('table', { class: 'keys' }, Object.values(SCHEMES).map(v => el('tr', {}, el('td', {}, icon(v.type === 'pad' ? 'gamepad' : v.type === 'touch' ? 'hand' : 'keyboard', 24)), el('td', {}, v.name)))),
-      el('p', { class: 'sub' }, 'Steuerung wird automatisch erkannt: Spielst du allein, funktionieren Tastatur, Controller und Touch gleichzeitig. Bei mehreren Spielern wird die Tastatur aufgeteilt; wer einen Controller benutzt, wird gefragt, welcher Spieler er ist.'), el('p', { class: 'sub' }, 'Springen: Hoch oder Sprung-Knopf halten – voll geladen springst du automatisch, früh loslassen ergibt einen kürzeren Sprung. In der Luft: runter = schneller fallen. Am Boden: runter = Energieschild (3 Treffer). Ein Skill-Druck wird kurz gemerkt, bis ein Skill bereit ist. Touch-Knöpfe lassen sich im Pausemenü verschieben.'))));
+      el('p', { class: 'sub' }, 'Steuerung wird automatisch erkannt: Spielst du allein, funktionieren Tastatur, Controller und Touch gleichzeitig. Bei mehreren Spielern wird die Tastatur aufgeteilt; wer einen Controller benutzt, wird gefragt, welcher Spieler er ist.'), el('p', { class: 'sub' }, 'Ein-Stick-Steuerung (Touch und Controller): Stick halten = laufen, angegriffen und geschossen wird automatisch, sobald du triffst. Hoch = Sprung, runter = Schild, Stick loslassen = Skill.'), el('p', { class: 'sub' }, 'Springen: Hoch oder Sprung-Knopf halten – voll geladen springst du automatisch, früh loslassen ergibt einen kürzeren Sprung. In der Luft: runter = schneller fallen. Am Boden: runter = Energieschild (3 Treffer). Ein Skill-Druck wird kurz gemerkt, bis ein Skill bereit ist. Touch-Knöpfe lassen sich im Pausemenü verschieben.'))));
 }
 
 /* ---------- Tastenbelegung (Remapping) ---------- */

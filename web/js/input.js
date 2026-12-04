@@ -3,7 +3,11 @@
    - Ein Spieler am Gerät: Schema "auto" – Tastatur, jeder Controller und Touch funktionieren gleichzeitig.
    - Mehrere Spieler am Gerät: Tastatur wird automatisch aufgeteilt (WASD, Pfeile, IJKL, Nummernblock);
      wird ein neuer Controller benutzt, fragt das Spiel, welcher Spieler ihn hält (PadPrompt).
-   - Touch: fester Joystick + Knöpfe (Angriff, Skill, Sprung) in der Farbe des Sticks, in der Pause verschiebbar. */
+   - Touch: fester Joystick + Knöpfe (Angriff, Skill, Sprung) in der Farbe des Sticks, in der Pause verschiebbar.
+   - Ein-Stick-Steuerung (Standard, Einstellung "oneStick"): alles mit einem Joystick (Touch-Joystick oder Controller-Stick).
+     Halten = laufen, angegriffen und geschossen wird automatisch, sobald ein Treffer möglich ist;
+     runter = Schild, hoch = Sprung; Loslassen = Skill. Kein Schnippen mehr. */
+const oneStick = () => !(Save.data && Save.data.settings.oneStick === false);
 const isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
 const Devices = { keyboard: !isTouch, keyboardUsed: false };
 addEventListener('keydown', e => { if (/^(Key|Arrow|Digit|Numpad|Space|Enter|Shift)/.test(e.code)) { Devices.keyboard = true; Devices.keyboardUsed = true; } });
@@ -125,6 +129,7 @@ const TouchUI = {
     return { x: z.joy.x, y, atk: z.btn.atk != null, skl: z.btn.skl != null, analog: true };
   },
   hit(zone, x, y) {
+    if (oneStick()) return 'joy';   // Ein-Stick: die ganze Fläche steuert den Joystick
     const L = this.layout(zone);
     for (const k of ['atk', 'skl', 'jmp']) if (Math.hypot(x - L[k].x, y - L[k].y) < L[k].r * 1.35) return k;
     const r = this.rect(zone), j = L.joy;
@@ -157,7 +162,7 @@ function initTouch(cv) {
     const zones = TouchUI.active();
     for (const t of e.changedTouches) {
       if (TouchUI.edit) {   // Verschiebe-Modus: Bedienelement greifen
-        for (const { zone } of zones) { const L = TouchUI.layout(zone); for (const k in L) if (Math.hypot(t.clientX - L[k].x, t.clientY - L[k].y) < L[k].r * 1.4) { TouchUI.drag = { zone, key: k, id: t.identifier }; break; } if (TouchUI.drag) break; }
+        for (const { zone } of zones) { const L = TouchUI.layout(zone); for (const k in L) if ((!oneStick() || k === 'joy') && Math.hypot(t.clientX - L[k].x, t.clientY - L[k].y) < L[k].r * 1.4) { TouchUI.drag = { zone, key: k, id: t.identifier }; break; } if (TouchUI.drag) break; }
         continue;
       }
       const zone = TouchUI.zoneAt(t.clientX); if (!zones.some(a => a.zone === zone)) continue;
@@ -185,23 +190,26 @@ function initTouch(cv) {
 
 /* ---------- Steuerung eines Spielers ---------- */
 class Controller {
-  constructor(scheme) { this.scheme = scheme; this.pushT = -1; this.maxDir = { x: 0, y: 0 }; this.prevSkl = false; }
+  constructor(scheme) { this.scheme = scheme; this.held = false; this.heldDown = 0; this.prevSkl = false; this.src = isTouch ? 'a' : 'k'; }
   poll(now) {
     const s = SCHEMES[this.scheme] || SCHEMES.auto;
-    let x = 0, y = 0, atk = false, skl = false, analog = false;
-    const add = v => { if (Math.abs(v.x) > Math.abs(x)) x = v.x; if (Math.abs(v.y) > Math.abs(y)) y = v.y; atk = atk || v.atk; skl = skl || v.skl; analog = analog || v.analog; };
+    let x = 0, y = 0, atk = false, skl = false, analog = false, sx = 0, sy = 0;
+    const add = v => { if (Math.abs(v.x) > Math.abs(x)) x = v.x; if (Math.abs(v.y) > Math.abs(y)) y = v.y; atk = atk || v.atk; skl = skl || v.skl; analog = analog || v.analog;
+      if (v.analog) { if (Math.abs(v.x) > Math.abs(sx)) sx = v.x; if (Math.abs(v.y) > Math.abs(sy)) sy = v.y; }
+      if (Math.abs(v.x) > .2 || Math.abs(v.y) > .2 || v.atk || v.skl) this.src = v.analog ? 'a' : 'k'; };   // zuletzt benutztes Gerät
     if (s.type === 'kb') add(readKb(s));
     if (s.type === 'auto') add(readKb(SCHEMES.solo));
     if (s.type === 'pad') { const gp = Pads.get(s.index); if (gp) add(Pads.read(gp)); }
     if (s.type === 'auto') for (const gp of Pads.list()) if (!Pads.assigned[gp.index]) add(Pads.read(gp));
     if (s.type === 'touch' || (s.type === 'auto' && isTouch)) add(TouchUI.read(s.zone || 'all'));
-    // Flick (Stick schnell ausschlagen und loslassen) bleibt als zweiter Weg zum Skill
-    const m = Math.min(1, Math.hypot(x, y)); let flick = null;
-    if (analog) {
-      if (m > .85) { if (this.pushT < 0) this.pushT = now; this.maxDir = { x, y }; }
-      else if (m < .25 && this.pushT >= 0) { if (now - this.pushT < .16) flick = { ...this.maxDir }; this.pushT = -1; }
+    // Ein-Stick: Stick loslassen = Skill (nicht nach dem Schild); Angriff übernimmt das Spiel automatisch
+    let rel = false; const one = oneStick();
+    if (one) {
+      const m = Math.hypot(sx, sy);
+      if (m > .35) { this.held = true; this.heldDown = sy > .55 && Math.abs(sx) < .6 ? this.heldDown + 1 : 0; }
+      else if (m < .2 && this.held) { this.held = false; rel = this.heldDown < 4; this.heldDown = 0; }
     }
     const sp = skl && !this.prevSkl; this.prevSkl = skl;
-    return { x, y, atk, skl: sp || !!flick, flick };
+    return { x, y, atk, skl: sp || rel, flick: null, auto: one && this.src === 'a' };
   }
 }

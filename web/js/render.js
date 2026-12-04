@@ -647,6 +647,14 @@ function drawTouchControls(c) {
     c.globalAlpha = base + .2; ring(j.x, j.y, j.r, 5, '#14122a'); ring(j.x, j.y, j.r, 2.5, '#ffffff');
     const kx = j.x + z.joy.x * j.r * .72, ky = j.y + z.joy.y * j.r * .72;
     c.globalAlpha = Math.min(1, base + .4); c.fillStyle = col; c.beginPath(); c.arc(kx, ky, j.r * .44, 0, TAU); c.fill(); ring(kx, ky, j.r * .44, 3, '#ffffff');
+    if (oneStick()) {
+      if (TouchUI.edit) { c.globalAlpha = .9; c.setLineDash([6, 6]); ring(j.x, j.y, j.r * 1.4, 2, '#ffd34b'); c.setLineDash([]); continue; }
+      // Ein-Stick: Skill-Bereitschaft als Ring um den Joystick, Sprungladung als gelber Bogen
+      const ns = f ? nextSkillInfo(f) : null;
+      if (ns) { c.globalAlpha = .95; c.lineWidth = 6; c.strokeStyle = ns.c; c.beginPath(); c.arc(j.x, j.y, j.r + 9, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - (ns.frac || 0))); c.stroke(); }
+      if (f && f.charging && f.charge > 0) { c.lineWidth = 5; c.strokeStyle = '#ffd34b'; c.beginPath(); c.arc(j.x, j.y, j.r + 17, -Math.PI / 2, -Math.PI / 2 + TAU * f.charge); c.stroke(); }
+      continue;
+    }
     const btn = (b, pressed, glyph) => {
       c.globalAlpha = pressed ? .95 : base + .15; c.fillStyle = col; c.beginPath(); c.arc(b.x, b.y, b.r * (pressed ? .92 : 1), 0, TAU); c.fill();
       ring(b.x, b.y, b.r, 4, '#14122a'); ring(b.x, b.y, b.r, 2, '#ffffff');

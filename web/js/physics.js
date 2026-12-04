@@ -397,6 +397,16 @@ function pointCollide(p) {
   }
 }
 function canHit(a, b) { return a !== b && a.team !== b.team; }
+/* Ein-Stick-Steuerung: zuschlagen, sobald ein Treffer möglich ist; Fernwaffen schießen von selbst */
+function autoAttack(f) {
+  const t = f.aimTarget; if (!t || f.shielding) return false;
+  const ty = t.pts ? t.pts[1].y : t.y, dx = t.x - f.x, dy = ty - f.pts[1].y, d = Math.hypot(dx, dy);
+  return f.weapons.some((w, i) => {
+    if (!w) return false;
+    if (w.attack.t === 'melee') return d < w.attack.reach * f.s + 34 && Math.abs(dy) < 95 * f.s + 30;
+    return d < (w.attack.t === 'beam' ? 520 : 640);
+  });
+}
 function nearestEnemy(f, maxD, x, y, team) {
   x = x == null ? f.x : x; y = y == null ? f.y : y; team = team == null ? f.team : team;
   let best = null, bd = maxD;
@@ -844,6 +854,7 @@ function stepGame(dt) {
     if (!f.alive) continue;
     if (f.ctrl) Object.assign(f.input, f.ctrl.poll(G.time));
     else if (f.lanId != null) Object.assign(f.input, Net.takeInput(f.lanId));
+    if ((f.ctrl || f.lanId != null) && f.input.auto && !f.input.atk) f.input.atk = autoAttack(f);
     else if (f.ai) aiThink(f, dt);
     if (M && M.countdown > 0) { f.input.atk = false; f.input.skl = false; f.input.flick = null; }
   }
