@@ -76,7 +76,7 @@ const Net = {
     const [id, k] = String(lanId).split('.').map(Number);
     const d = ((this.inputs[id] || [])[k || 0]) || { x: 0, y: 0, a: 0, k: 0 };
     const skl = (d.k || 0) !== (this.sklSeen[lanId] || 0); this.sklSeen[lanId] = d.k || 0;
-    return { x: clamp(+d.x || 0, -1, 1), y: clamp(+d.y || 0, -1, 1), atk: !!d.a, skl, flick: d.f ? {} : null, auto: !!d.u };
+    return { x: clamp(+d.x || 0, -1, 1), y: clamp(+d.y || 0, -1, 1), atk: !!d.a, skl, flick: d.f ? {} : null, auto: !!d.u, mouse: d.mx != null ? { x: +d.mx || 0, y: +d.my || 0 } : null };
   },
   lanSlots() { return Object.values(this.clients).flatMap(c => c.players.map((p, k) => ({ type: 'lan', lanId: c.id + '.' + k, lanProfile: p, weapon: 'random' }))); },
   /* --- Host --- */
@@ -112,7 +112,7 @@ const Net = {
     const now = performance.now();
     const d = this.ctrls.map((c, k) => {
       const inp = c.poll(now / 1000); if (inp.skl) this.kc[k]++;
-      return { x: Math.round(inp.x * 100) / 100, y: Math.round(inp.y * 100) / 100, a: inp.atk ? 1 : 0, k: this.kc[k], f: inp.flick ? 1 : 0, u: inp.auto ? 1 : 0 };
+      return { x: Math.round(inp.x * 100) / 100, y: Math.round(inp.y * 100) / 100, a: inp.atk ? 1 : 0, k: this.kc[k], f: inp.flick ? 1 : 0, u: inp.auto ? 1 : 0, mx: inp.mouse ? inp.mouse.x : undefined, my: inp.mouse ? inp.mouse.y : undefined };
     });
     const js = JSON.stringify(d);
     if (js !== this.lastIn || now - this.lastSend > 200) { this.send({ t: 'in', d }); this.lastIn = js; this.lastSend = now; }

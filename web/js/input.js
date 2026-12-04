@@ -62,6 +62,22 @@ function readKb(s) {
   return { x: (anyKey(s.right) ? 1 : 0) - (anyKey(s.left) ? 1 : 0), y: (anyKey(s.down) ? 1 : 0) - (anyKey(s.up) ? 1 : 0), atk: anyKey(s.atk), skl: anyKey(s.skl), analog: false };
 }
 
+/* ---------- Maus: die Waffe zeigt mit der Spitze zum Mauszeiger, Linksklick = Angriff, Rechtsklick = Skill ---------- */
+const Mouse = { x: 0, y: 0, on: false, t: 0, atk: false, skl: false };
+addEventListener('mousemove', e => {
+  if (e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents) return;   // vom Touch erzeugte Mausereignisse ignorieren
+  Mouse.x = e.clientX; Mouse.y = e.clientY; Mouse.on = true; Mouse.t = performance.now();
+});
+function initMouse(cv) {
+  cv.addEventListener('mousedown', e => { if (e.button === 0) Mouse.atk = true; if (e.button === 2) Mouse.skl = true; Mouse.on = true; Mouse.t = performance.now(); });
+  addEventListener('mouseup', e => { if (e.button === 0) Mouse.atk = false; if (e.button === 2) Mouse.skl = false; });
+  cv.addEventListener('contextmenu', e => { if (G.running) e.preventDefault(); });
+  addEventListener('blur', () => { Mouse.atk = Mouse.skl = false; });
+}
+/** Mauszeiger in Spielwelt-Koordinaten */
+function mouseWorld() { return { x: Math.round((Mouse.x * R.dpr - R.ox) / R.sc), y: Math.round((Mouse.y * R.dpr - R.oy) / R.sc) }; }
+const MOUSE_SCHEMES = ['auto', 'solo', 'kb1'];   // die Maus gehört dem (ersten) Tastatur-Spieler
+
 /* ---------- Controller ---------- */
 const Pads = {
   assigned: {},   // Index → fest einem Spieler zugeordnet (oder 'skip' = nicht fragen)
@@ -190,18 +206,21 @@ function initTouch(cv) {
 
 /* ---------- Steuerung eines Spielers ---------- */
 class Controller {
-  constructor(scheme) { this.scheme = scheme; this.held = false; this.heldDown = 0; this.prevSkl = false; this.src = isTouch ? 'a' : 'k'; }
+  constructor(scheme) { this.scheme = scheme; this.held = false; this.heldDown = 0; this.prevSkl = false; this.src = isTouch ? 'a' : 'k'; this.aT = 0; }
   poll(now) {
     const s = SCHEMES[this.scheme] || SCHEMES.auto;
     let x = 0, y = 0, atk = false, skl = false, analog = false, sx = 0, sy = 0;
     const add = v => { if (Math.abs(v.x) > Math.abs(x)) x = v.x; if (Math.abs(v.y) > Math.abs(y)) y = v.y; atk = atk || v.atk; skl = skl || v.skl; analog = analog || v.analog;
       if (v.analog) { if (Math.abs(v.x) > Math.abs(sx)) sx = v.x; if (Math.abs(v.y) > Math.abs(sy)) sy = v.y; }
-      if (Math.abs(v.x) > .2 || Math.abs(v.y) > .2 || v.atk || v.skl) this.src = v.analog ? 'a' : 'k'; };   // zuletzt benutztes Gerät
+      if (Math.abs(v.x) > .2 || Math.abs(v.y) > .2 || v.atk || v.skl) { this.src = v.analog ? 'a' : 'k'; if (v.analog) this.aT = performance.now(); } };   // zuletzt benutztes Gerät
     if (s.type === 'kb') add(readKb(s));
     if (s.type === 'auto') add(readKb(SCHEMES.solo));
     if (s.type === 'pad') { const gp = Pads.get(s.index); if (gp) add(Pads.read(gp)); }
     if (s.type === 'auto') for (const gp of Pads.list()) if (!Pads.assigned[gp.index]) add(Pads.read(gp));
     if (s.type === 'touch' || (s.type === 'auto' && isTouch)) add(TouchUI.read(s.zone || 'all'));
+    // Maus (nur der Tastatur-Spieler): solange sie nach dem letzten Controller-/Touch-Einsatz bewegt wurde
+    const mouse = MOUSE_SCHEMES.includes(this.scheme) && Mouse.on && Mouse.t >= this.aT && !isTouch;
+    if (mouse) { atk = atk || Mouse.atk; skl = skl || Mouse.skl; if (Mouse.atk || Mouse.skl) this.src = 'k'; }
     // Ein-Stick: Stick loslassen = Skill (nicht nach dem Schild); Angriff übernimmt das Spiel automatisch
     let rel = false; const one = oneStick();
     if (one) {
@@ -210,6 +229,6 @@ class Controller {
       else if (m < .2 && this.held) { this.held = false; rel = this.heldDown < 4; this.heldDown = 0; }
     }
     const sp = skl && !this.prevSkl; this.prevSkl = skl;
-    return { x, y, atk, skl: sp || rel, flick: null, auto: one && this.src === 'a' };
+    return { x, y, atk, skl: sp || rel, flick: null, auto: one && this.src === 'a', mouse: mouse ? mouseWorld() : null };
   }
 }

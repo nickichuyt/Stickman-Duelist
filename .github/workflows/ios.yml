@@ -72,6 +72,13 @@ jobs:
           /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" "$P" || true
           /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true" "$P" || true
           /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" "$P" || true
+          # als Spiel kennzeichnen: Kategorie Action-Spiele, iOS-Spielmodus, Controller-Unterstützung
+          /usr/libexec/PlistBuddy -c "Add :LSApplicationCategoryType string public.app-category.action-games" "$P" || /usr/libexec/PlistBuddy -c "Set :LSApplicationCategoryType public.app-category.action-games" "$P"
+          /usr/libexec/PlistBuddy -c "Add :LSSupportsGameMode bool true" "$P" || true
+          /usr/libexec/PlistBuddy -c "Add :GCSupportsControllerUserInteraction bool true" "$P" || true
+          /usr/libexec/PlistBuddy -c "Add :GCSupportedGameControllers array" "$P" || true
+          /usr/libexec/PlistBuddy -c "Add :GCSupportedGameControllers:0 dict" "$P" || true
+          /usr/libexec/PlistBuddy -c "Add :GCSupportedGameControllers:0:ProfileName string ExtendedGamepad" "$P" || true
       - name: App-Logo in AppIcon.appiconset übernehmen
         run: |
           SET=$(find src-tauri/gen/apple -type d -name 'AppIcon.appiconset' | head -1)

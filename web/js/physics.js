@@ -246,18 +246,19 @@ class Fighter {
   updAim() {
     const t = (G.mode && G.mode.aimTarget) ? G.mode.aimTarget(this) : nearestEnemy(this, 1000);
     this.aimTarget = t && t.alive !== false ? t : null;
-    let a;
-    if (this.aimOverride != null) a = this.aimOverride;
+    let a; const ms = this.input.mouse;
+    if (ms) a = Math.atan2(ms.y - this.pts[1].y, ms.x - this.x);   // Maus: Waffe zeigt zum Zeiger
+    else if (this.aimOverride != null) a = this.aimOverride;
     else if (this.aimTarget) { const tt = this.aimTarget, ty = tt.pts ? tt.pts[1].y : tt.y; a = Math.atan2(ty - this.pts[1].y, tt.x - this.x); }
     else if (Math.abs(this.input.x) > .2 || Math.abs(this.input.y) > .2) a = Math.atan2(G.rules.zeroG ? this.input.y : 0, this.input.x || this.dir);
     else a = this.dir > 0 ? 0 : Math.PI;
     this.aim = a;
-    if (this.aimTarget || this.aimOverride != null) this.dir = Math.cos(a) >= 0 ? 1 : -1;
+    if (ms || this.aimTarget || this.aimOverride != null) this.dir = Math.cos(a) >= 0 ? 1 : -1;
     else if (Math.abs(this.input.x) > .2) this.dir = Math.sign(this.input.x);
     for (let i = 0; i < 2; i++) {
       const w = this.weapons[i]; if (!w || this.swing[i]) continue;
-      const rest = w.attack.t === 'melee' ? a - this.dir * (i ? .5 : .95) : a;
-      this.wAng[i] = angLerp(this.wAng[i], rest, .3);
+      const rest = w.attack.t === 'melee' && !ms ? a - this.dir * (i ? .5 : .95) : a;   // mit Maus: Spitze genau zum Zeiger
+      this.wAng[i] = angLerp(this.wAng[i], rest, ms ? .5 : .3);
     }
   }
   jump(c) {

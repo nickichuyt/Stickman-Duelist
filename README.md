@@ -27,6 +27,7 @@ Alle Tasten und Controller-Knöpfe lassen sich unter **Einstellungen → Tastenb
 | P4 | Num 8/4/5/6 | Num 7 | Num 9 |
 | Controller | Stick | X / RT | B / Y / LT (oder Stick schnippen) |
 | Touch | Joystick | Angriffsknopf | Skillknopf |
+| Maus (PC) | – (zielen: Waffe zeigt zum Zeiger) | Linksklick | Rechtsklick |
 
 Touch-Knöpfe haben die Farbe des eigenen Stickmans und lassen sich in der **Pause** frei verschieben.
 Hoch halten lädt den Sprung – voll geladen wird man hochgeschleudert. Früh loslassen in der Luft = niedrigerer Sprung,

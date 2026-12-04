@@ -103,6 +103,9 @@ jobs:
           grep -q usesCleartextTraffic "$M" || sed -i 's|<application|<application android:usesCleartextTraffic="true"|' "$M"
           sed -i 's|usesCleartextTraffic"\] = "false"|usesCleartextTraffic"] = "true"|' src-tauri/gen/android/app/build.gradle.kts
           grep -q 'ACCESS_WIFI_STATE' "$M" || sed -i 's|<application|<uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />\n    <application|' "$M"
+          # als Spiel kennzeichnen (Spiele-Ordner, Game-Modus/Game-Dashboard, Play-Kategorie)
+          grep -q 'android:appCategory=' "$M" || sed -i 's|<application|<application android:appCategory="game" android:isGame="true"|' "$M"
+          grep -nE 'appCategory|isGame' "$M"
       - name: App-Logo in alle mipmap-Ordner übernehmen
         run: |
           RES=src-tauri/gen/android/app/src/main/res
@@ -185,6 +188,13 @@ jobs:
           /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" "$P" || true
           /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true" "$P" || true
           /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" "$P" || true
+          # als Spiel kennzeichnen: Kategorie Action-Spiele, iOS-Spielmodus, Controller-Unterstützung
+          /usr/libexec/PlistBuddy -c "Add :LSApplicationCategoryType string public.app-category.action-games" "$P" || /usr/libexec/PlistBuddy -c "Set :LSApplicationCategoryType public.app-category.action-games" "$P"
+          /usr/libexec/PlistBuddy -c "Add :LSSupportsGameMode bool true" "$P" || true
+          /usr/libexec/PlistBuddy -c "Add :GCSupportsControllerUserInteraction bool true" "$P" || true
+          /usr/libexec/PlistBuddy -c "Add :GCSupportedGameControllers array" "$P" || true
+          /usr/libexec/PlistBuddy -c "Add :GCSupportedGameControllers:0 dict" "$P" || true
+          /usr/libexec/PlistBuddy -c "Add :GCSupportedGameControllers:0:ProfileName string ExtendedGamepad" "$P" || true
       - name: App-Logo in AppIcon.appiconset übernehmen
         run: |
           SET=$(find src-tauri/gen/apple -type d -name 'AppIcon.appiconset' | head -1)

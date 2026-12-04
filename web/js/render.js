@@ -3,7 +3,7 @@
 const R = { cv: null, ctx: null, dpr: 1, sc: 1, ox: 0, oy: 0, camX: 0 };
 function initRender() {
   R.cv = $('#game'); R.ctx = R.cv.getContext('2d');
-  Art.init();
+  Art.init(); initMouse(R.cv);
   addEventListener('resize', resizeCv); resizeCv(); initTouch(R.cv);
 }
 function resizeCv() {

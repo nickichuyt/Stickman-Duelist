@@ -430,6 +430,11 @@ const I18N_ROWS = [
  "Управление одним стиком (сенсор и геймпад): держи стик, чтобы двигаться, атака и стрельба происходят автоматически, как только можно попасть. Вверх = прыжок, вниз = щит, отпустить стик = навык.",
  "Control con un solo stick (táctil y mando): mantén el stick para moverte, atacas y disparas automáticamente en cuanto puedes acertar. Arriba = salto, abajo = escudo, soltar el stick = habilidad.",
  "单摇杆操控（触屏和手柄）：按住摇杆移动，一旦能命中就会自动攻击和射击。上 = 跳跃，下 = 护盾，松开摇杆 = 技能。"],
+["Maus (PC): Die Waffe zeigt mit der Spitze immer zum Mauszeiger. Linksklick = Angriff, Rechtsklick = Skill.",
+ "Mouse (PC): the tip of your weapon always points at the mouse cursor. Left click = attack, right click = skill.",
+ "Мышь (ПК): острие оружия всегда направлено на курсор. Левый клик = атака, правый клик = навык.",
+ "Ratón (PC): la punta del arma apunta siempre al cursor. Clic izquierdo = ataque, clic derecho = habilidad.",
+ "鼠标（电脑）：武器尖端始终指向鼠标指针。左键 = 攻击，右键 = 技能。"],
 // Sprachen (Namen bleiben in Eigensprache)
 ["Deutsch", "Deutsch", "Deutsch", "Deutsch", "Deutsch"], ["English", "English", "English", "English", "English"], ["Русский", "Русский", "Русский", "Русский", "Русский"], ["Español", "Español", "Español", "Español", "Español"], ["中文", "中文", "中文", "中文", "中文"],
 ];

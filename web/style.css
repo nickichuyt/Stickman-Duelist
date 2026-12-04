@@ -350,3 +350,5 @@ kbd { background: #fff; color: var(--ol); border-radius: 7px; padding: 2px 8px; 
   -webkit-mask-image: linear-gradient(90deg, transparent 18%, #000 70%); mask-image: linear-gradient(90deg, transparent 18%, #000 70%); opacity: .95; pointer-events: none; }
 .m-right .bigbtn .bart { -webkit-mask-image: linear-gradient(90deg, #000 30%, transparent 82%); mask-image: linear-gradient(90deg, #000 30%, transparent 82%); }
 .bigbtn.hasart > *:not(.bart):not(.lockb):not(.dotnew) { position: relative; }
+/* Maus zielt: Fadenkreuz über dem Spielfeld */
+#game { cursor: crosshair; }
