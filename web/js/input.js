@@ -223,7 +223,8 @@ class Controller {
     if (mouse) { atk = atk || Mouse.atk; skl = skl || Mouse.skl; if (Mouse.atk || Mouse.skl) this.src = 'k'; }
     // Ein-Stick: Stick loslassen = Skill (nicht nach dem Schild); Angriff übernimmt das Spiel automatisch
     let rel = false; const one = oneStick();
-    if (one) {
+    if (one && G.mode && G.mode.countdown > 0) { this.held = false; this.heldDown = 0; }
+    else if (one) {
       const m = Math.hypot(sx, sy);
       if (m > .35) { this.held = true; this.heldDown = sy > .55 && Math.abs(sx) < .6 ? this.heldDown + 1 : 0; }
       else if (m < .2 && this.held) { this.held = false; rel = this.heldDown < 4; this.heldDown = 0; }

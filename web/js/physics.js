@@ -104,7 +104,7 @@ class Fighter {
     this.alive = true; this.onGround = false; this.ground = null; this.coyote = 0; this.airJumps = 1; this.charging = false; this.charge = 0;
     this.shieldHits = 3; this.shieldE = 100; this.shRegen = 0; this.hpShowT = 0; this.shielding = false; this.crouch = false; this.shieldCD = 0; this.bubble = o.bubble || 0;
     this.hitCd = 0; this.portalCd = 0; this.spikeCd = 0; this.lastHit = null; this.lastHitT = -99; this.kills = 0;
-    this.input = { x: 0, y: 0, atk: false, skl: false, flick: null }; this.runPh = 0; this.deadT = 0;
+    this.input = { x: 0, y: 0, atk: false, skl: false, flick: null }; this.cHit = [new Map(), new Map()]; this.runPh = 0; this.deadT = 0;
     this.mods = Object.assign({ dmg: 1, speed: 1, cd: 1, hpRegen: 0, lifesteal: 0, knockRes: 1, airJ: 1 }, o.mods || {});
     this.isBoss = !!o.boss; this.zombie = !!o.zombie; this.enemy = !!o.enemy;
     this.lastS = this.s;
@@ -217,7 +217,10 @@ class Fighter {
         if (!this.charging) { this.charging = true; this.charge = 0; }
         this.charge = Math.min(1, this.charge + dt / ((this.onGround || this.coyote > 0) ? JUMP_CHARGE_T : AIR_CHARGE_T));
         if (this.charge >= 1 && (this.onGround || this.coyote > 0 || this.airJumps > 0)) { this.jump(1); this.charging = false; this.charge = 0; this.chargeLock = true; }
-      } else if (inp.y >= -.5 || disabled) { this.charging = false; this.charge = 0; this.chargeLock = false; }
+      } else if (inp.y >= -.5 || disabled) {
+        this.charging = false; this.charge = 0;
+        if (inp.y > -.2) this.chargeLock = false;   // neuer Sprung erst, wenn "hoch" wirklich losgelassen wurde (nicht schon beim Landen)
+      }
       // steuerbarer Sprung: früh loslassen = kürzer; in der Luft runter = schneller fallen
       if (this.jumpCut && inp.y > -.5 && this.vy < -150) { this.vy *= .5; this.jumpCut = false; }
       if (this.vy >= 0) this.jumpCut = false;
@@ -233,7 +236,7 @@ class Fighter {
       if (inp.skl) this.sklBuf = .35;
     }
     if (this.sklBuf > 0) { this.sklBuf -= dt; if (!disabled && !this.shielding && !(G.mode && G.mode.noAttack) && this.skill()) this.sklBuf = 0; }
-    for (let i = 0; i < 2; i++) this.updSwing(i, dt);
+    for (let i = 0; i < 2; i++) { this.updSwing(i, dt); if (!disabled && !this.shielding && !(G.mode && G.mode.noAttack)) this.contactHits(i); }
     if (this.multi) { this.multi.t -= dt; if (this.multi.t <= 0) { doAoe(this, this.multi.a, this.multi.M, this.multi.c); if (--this.multi.n <= 0) this.multi = null; else this.multi.t = .15; } }
     if (this.slam) { this.slam.t += dt; if (this.onGround && this.slam.t > .1) { doSlam(this, this.slam.a, this.slam.M); this.slam = null; } else if (this.slam.t > 2.5) this.slam = null; }
     this.move(dt);
@@ -246,20 +249,25 @@ class Fighter {
   updAim() {
     const t = (G.mode && G.mode.aimTarget) ? G.mode.aimTarget(this) : nearestEnemy(this, 1000);
     this.aimTarget = t && t.alive !== false ? t : null;
-    let a; const ms = this.input.mouse;
+    let a; const ms = this.input.mouse, ix = this.input.x || 0, iy = this.input.y || 0, human = !!(this.ctrl || this.lanId != null);
     if (ms) a = Math.atan2(ms.y - this.pts[1].y, ms.x - this.x);   // Maus: Waffe zeigt zum Zeiger
+    else if (human) {   // Stick/Tasten: Arm zeigt in die gedrückte Richtung, sonst bleibt er, wo er war
+      if (Math.hypot(ix, iy) > .3) this.armA = Math.atan2(iy, ix);
+      if (this.armA == null) this.armA = this.dir > 0 ? 0 : Math.PI;
+      a = this.armA;
+    }
     else if (this.aimOverride != null) a = this.aimOverride;
     else if (this.aimTarget) { const tt = this.aimTarget, ty = tt.pts ? tt.pts[1].y : tt.y; a = Math.atan2(ty - this.pts[1].y, tt.x - this.x); }
     else if (Math.abs(this.input.x) > .2 || Math.abs(this.input.y) > .2) a = Math.atan2(G.rules.zeroG ? this.input.y : 0, this.input.x || this.dir);
     else a = this.dir > 0 ? 0 : Math.PI;
     this.aim = a;
-    if (ms || this.aimTarget || this.aimOverride != null) this.dir = Math.cos(a) >= 0 ? 1 : -1;
+    if (human || ms) { if (Math.abs(Math.cos(a)) > .2) this.dir = Math.cos(a) >= 0 ? 1 : -1; }
+    else if (this.aimTarget || this.aimOverride != null) this.dir = Math.cos(a) >= 0 ? 1 : -1;
     else if (Math.abs(this.input.x) > .2) this.dir = Math.sign(this.input.x);
     for (let i = 0; i < 2; i++) {
       const w = this.weapons[i]; if (!w || this.swing[i]) continue;
-      // Ruhehaltung: Waffe zeigt nach vorne zum Ziel (nicht senkrecht), nur leicht angehoben; mit Maus genau zum Zeiger
-      const rest = w.attack.t === 'melee' && !ms ? a - this.dir * (i ? .1 : .18) : a;
-      this.wAng[i] = angLerp(this.wAng[i], rest, ms ? .5 : .3);
+      // Waffe sitzt am hinteren Ende in der ausgestreckten Hand und zeigt mit der Spitze in Armrichtung
+      this.wAng[i] = angLerp(this.wAng[i], a, human || ms ? .45 : .3);
     }
   }
   jump(c) {
@@ -349,10 +357,22 @@ class Fighter {
     const a = w.attack, cdm = this.mods.cd * (G.rules.turbo ? .8 : 1) * (1 - .04 * (this.wLv[i] || 0));
     this.cd[i] = a.cd * cdm * (this.isBoss ? 1.3 : 1);
     // Nahkampf: immer derselbe Schlag von oben nach vorne-unten (Hand führt die Waffe, Vorderseite voran) – keine Rückhand
-    if (a.t === 'melee') { this.swing[i] = { t: 0, dur: a.dur, a, w, hit: new Set(), side: 1 }; Sfx.play('swing'); }
+    if (a.t === 'melee') { /* kein Schwung mehr: Nahkampfwaffen treffen bei Berührung (contactHits) */ }
     else if (a.t === 'shoot') {
       const h = this.pts[this.hands[i]]; fireProj(this, a.proj, h.x, h.y, this.aim, w, i); Sfx.play('shoot'); this.wAng[i] = this.aim - this.dir * .25;
     } else if (a.t === 'beam') doBeam(this, { dmg: a.dmg * dmgMult(this, i), knock: a.knock, len: a.len, st: a.st, color: w.color, hand: i });
+  }
+  /* Nahkampfwaffe trifft, sobald sie einen Gegner berührt – wie im Original einfach Schaden, keine Schlag-Animation.
+     Dasselbe Ziel kann erst nach der Abklingzeit der Waffe erneut getroffen werden. */
+  contactHits(i) {
+    const w = this.weapons[i]; if (!w || w.attack.t !== 'melee') return;
+    const a = w.attack, cd = a.cd * this.mods.cd * (G.rules.turbo ? .8 : 1) * (1 - .04 * (this.wLv[i] || 0)) * (this.isBoss ? 1.3 : 1);
+    const last = this.cHit[i] || (this.cHit[i] = new Map()), hit = new Set();
+    for (const [o, t] of last) if (G.time - t < cd) hit.add(o);
+    const h = this.pts[this.hands[i]], ang = this.wAng[i], L = a.reach * this.s;
+    const sw = { hit: new Set(hit) };
+    meleeHits(this, sw, h.x, h.y, h.x + Math.cos(ang) * L, h.y + Math.sin(ang) * L, a, i);
+    for (const o of sw.hit) if (!hit.has(o)) last.set(o, G.time);
   }
   updSwing(i, dt) {
     const sw = this.swing[i]; if (!sw) return;
@@ -374,6 +394,8 @@ class Fighter {
       }
     }
     if (Math.random() < .7) burst(this.x, this.y, d.c || '#fff', 1, 40, 5, .3, 0);
+    // vom Boden aus gestartet: an der Kante anhalten statt ins Leere zu schießen
+    if (d.ground && !G.rules.zeroG) { const gb = groundBelow(this.x + this.vx * .06, this.y + 36 * this.s - 30, 520); if (!gb || gb.danger) { this.st.dash = 0; this.vx = 0; } }
     if (this.st.dash <= .02) { this.vx *= .4; this.vy *= .4; this.dashA = null; }
   }
   skill() {
@@ -406,8 +428,9 @@ function autoAttack(f) {
   const ty = t.pts ? t.pts[1].y : t.y, dx = t.x - f.x, dy = ty - f.pts[1].y, d = Math.hypot(dx, dy);
   return f.weapons.some((w, i) => {
     if (!w) return false;
-    if (w.attack.t === 'melee') return d < w.attack.reach * f.s + 34 && Math.abs(dy) < 95 * f.s + 30;
-    return d < (w.attack.t === 'beam' ? 520 : 640);
+    if (w.attack.t === 'melee') return false;   // Nahkampf trifft bei Berührung
+    const off = Math.abs(Math.atan2(Math.sin(Math.atan2(dy, dx) - f.aim), Math.cos(Math.atan2(dy, dx) - f.aim)));
+    return d < (w.attack.t === 'beam' ? 520 : 640) && off < .45;   // schießt, wenn der Arm ungefähr auf den Gegner zeigt
   });
 }
 function nearestEnemy(f, maxD, x, y, team) {
@@ -463,7 +486,7 @@ function hurt(o, dmg, kx, ky, src, opt = {}) {
   if (o.st.untouch > 0 && !opt.env) return false;
   if (o.bubble > 0 && !opt.env && !opt.dot) { o.bubble--; ringFx(o.pts[1].x, o.pts[1].y, 50 * o.s, '#9ef'); Sfx.play('shield'); return false; }
   if (o.shielding && !opt.env && !opt.dot && !opt.unblock) {
-    o.vx += kx * .15; o.vy += ky * .1;
+    if (G.rules.noHP) { o.vx += kx * .15; o.vy += ky * .1; }
     burst(o.pts[1].x, o.pts[1].y, '#8ef', 6, 220); Sfx.play('shield');
     shieldHit(o);
     return false;
@@ -471,7 +494,9 @@ function hurt(o, dmg, kx, ky, src, opt = {}) {
   if (o.crouch && !opt.env) dmg *= .5;
   if (G.rules.oneHit && !opt.env && !opt.dot && dmg > 0) dmg = 9999;
   const P = G.P;
-  if (!opt.noKnock && (kx || ky)) {
+  const knockOn = opt.env || G.rules.noHP;   // sonst kein Rückstoß: Treffer machen nur Schaden
+  if (!knockOn && (kx || ky)) { for (const p of o.pts) { const f = .004 * (.5 + Math.random()); p.px -= kx * f; p.py -= ky * f; } }   // nur kurzes Zucken
+  if (knockOn && !opt.noKnock && (kx || ky)) {
     let km = P.knock * (G.rules.noHP ? (.55 + o.dmgPct / 70) : (1 + (1 - o.hp / o.maxHp) * .6)) / o.mods.knockRes;
     if (o.isBoss) km *= .45; km /= Math.sqrt(o.s);
     o.vx += kx * km; o.vy += ky * km;
@@ -564,7 +589,7 @@ function updProj(p, dt) {
     }
   }
   const ox = p.x, oy = p.y;
-  p.x += p.vx * dt; p.y += p.vy * dt;
+  p.ox = p.x; p.oy = p.y; p.x += p.vx * dt; p.y += p.vy * dt;   // alte Position merken: Treffer entlang der ganzen Flugstrecke
   p.ang = p.spin ? p.ang + dt * 16 : Math.atan2(p.vy, p.vx);
   if (p.hook) { const hp = p.owner.pts[p.owner.hands[0]]; p.hx = hp.x; p.hy = hp.y; }
   for (const b of G.blocks) {
@@ -592,7 +617,7 @@ function updProj(p, dt) {
   }
   for (const o of G.fighters) {
     if (!o.alive || p.hit.has(o) || o.team === p.team) continue;
-    if (bodyDist(o, p.x, p.y) < p.r + 9 * o.s) {
+    if (bodyDist(o, p.x, p.y) < p.r + 9 * o.s || (p.ox != null && segHitsBody(p.ox, p.oy, p.x, p.y, o, p.r + 9 * o.s))) {
       if (o.shielding) {
         p.vx *= -1; p.vy *= -1; p.owner = o; p.team = o.team; p.hit = new Set(); p.t = Math.min(p.t, p.life * .5);
         shieldHit(o); burst(p.x, p.y, '#8ef', 6, 220); Sfx.play('shield'); break;
@@ -681,8 +706,9 @@ function doSkill(f, sk, wi) {
       for (const p of G.projs) if (p.team !== f.team && Math.hypot(p.x - f.x, p.y - f.y) < a.r) { p.vx = Math.cos(ang) * 900; p.vy = Math.sin(ang) * 900; p.team = f.team; p.owner = f; p.hit = new Set(); }
       break;
     case 'dash':
-      f.st.dash = a.dur; f.dashA = { dmg: a.dmg, st: a.st, hit: new Set(), M, c: sk.c };
-      f.vx = Math.cos(ang) * a.spd; f.vy = G.rules.zeroG ? Math.sin(ang) * a.spd : Math.min(0, Math.sin(ang) * a.spd * .5) - 150; f.onGround = false;
+      f.st.dash = a.dur; f.dashA = { dmg: a.dmg, st: a.st, hit: new Set(), M, c: sk.c, ground: f.onGround };
+      { const sp = a.spd * .75; f.vx = Math.cos(ang) * sp; f.vy = G.rules.zeroG ? Math.sin(ang) * sp : Math.min(0, Math.sin(ang) * sp * .5) - 150; }
+      if (!G.rules.zeroG) f.onGround = false;
       break;
     case 'leap': f.vy = -a.v * G.P.jump; f.onGround = false; f.airJumps = Math.max(f.airJumps, 1); burst(f.x, f.y + 36 * f.s, '#ddd', 10, 250); break;
     case 'tele': {

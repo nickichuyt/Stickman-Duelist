@@ -90,16 +90,19 @@ navigator.getGamepads = () => [window.__pad];`;
     e.x = f.x + ex; e.y = f.y; e.vx = e.vy = 0; e.hp = e.maxHp = 9999;
     window._sk = 0; if (!f._skw) { const o = f.skill.bind(f); f.skill = (...a) => { if (f.input.skl) _sk++; return o(...a); }; f._skw = 1; }
   }, [ex, w]);
-  await prep(55, 'sword');
-  // über 0,4 s mitschreiben (der Gegner fliegt nach dem ersten Treffer weg, ein Einzelwert wäre Zufall)
-  r = await t.evaluate(() => new Promise(res => { const f = G.fighters[0]; let atk = false, auto = false, n = 0; const iv = setInterval(() => { atk = atk || f.input.atk; auto = auto || f.input.auto; if (++n > 24) { clearInterval(iv); res({ atk, auto }); } }, 16); }));
-  ok('Ein-Stick: Nahkampf schlägt automatisch zu, wenn er trifft', r.atk && r.auto, r);
-  await prep(900, 'sword'); await t.waitForTimeout(150);
+  // Nahkampf (1.7): kein Schwung, Schaden bei Berührung in Armrichtung
+  await prep(55, 'sword'); await t.evaluate(() => { const f = G.fighters[0]; f.armA = Math.atan2(0, 1); f.dir = 1; G.fighters[1].x = f.x + 55; }); await t.waitForTimeout(350);
+  r = await t.evaluate(() => ({ hp: Math.round(G.fighters[1].hp), swing: !!G.fighters[0].swing[0] }));
+  ok('Nahkampf: Waffe trifft bei Berührung, ohne Schwung', r.hp < 9999 && !r.swing, r);
+  await prep(55, 'sword'); await t.evaluate(() => { const f = G.fighters[0]; f.armA = Math.PI; G.fighters[1].x = f.x + 55; }); await t.waitForTimeout(350);
+  r = await t.evaluate(() => ({ hp: Math.round(G.fighters[1].hp) }));
+  ok('Nahkampf: kein Treffer, wenn der Arm wegzeigt', r.hp === 9999, r);
+  await prep(400, 'bazooka'); await t.evaluate(() => { G.fighters[0].armA = 0; }); await t.waitForTimeout(200);
+  r = await t.evaluate(() => { const f = G.fighters[0]; return { atk: f.input.atk, aim: Math.round(f.aim * 100) / 100 }; });
+  ok('Ein-Stick: Kanone schießt von selbst, wenn der Arm auf den Gegner zeigt', r.atk, r);
+  await t.evaluate(() => { G.fighters[0].armA = Math.PI; }); await t.waitForTimeout(200);
   r = await t.evaluate(() => ({ atk: G.fighters[0].input.atk }));
-  ok('Ein-Stick: kein Schlag ins Leere', !r.atk, r);
-  await prep(400, 'bazooka'); await t.waitForTimeout(150);
-  r = await t.evaluate(() => { const f = G.fighters[0]; return { atk: f.input.atk, auto: f.input.auto, tgt: f.aimTarget && f.aimTarget.name, d: f.aimTarget && Math.round(Math.hypot(f.aimTarget.x - f.x, f.aimTarget.y - f.y)), sh: f.shielding, alive: f.alive, paused: G.paused }; });
-  ok('Ein-Stick: Kanone schießt von selbst', r.atk, r);
+  ok('Ein-Stick: Kanone schießt nicht ins Leere', !r.atk, r);
   await prep(900, 'sword');
   await touch('touchstart', [{ id: 7, x: L.joy.x + 200, y: L.joy.y - 100 }]); await touch('touchmove', [{ id: 7, x: L.joy.x + 90, y: L.joy.y }]); await t.waitForTimeout(200);
   r = await t.evaluate(() => ({ x: G.fighters[0].input.x, sk: _sk }));
