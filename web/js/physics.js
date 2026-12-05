@@ -219,8 +219,12 @@ class Fighter {
         if (this.charge >= 1 && (this.onGround || this.coyote > 0 || this.airJumps > 0)) { this.jump(1); this.charging = false; this.charge = 0; this.chargeLock = true; }
       } else if (inp.y >= -.5 || disabled) {
         this.charging = false; this.charge = 0;
-        if (inp.y > -.2) this.chargeLock = false;   // neuer Sprung erst, wenn "hoch" wirklich losgelassen wurde (nicht schon beim Landen)
+        if (inp.y > -.2) this.chargeLock = false;   // losgelassen: auch der Luftsprung ist wieder frei
       }
+      // Stick bleibt oben: bei jeder Bodenberührung sofort neu aufladen und wieder springen (Dauerhüpfen),
+      // in der Luft aber kein weiterer Sprung (kein Fliegen). Wer abgeschossen wird, ohne selbst gesprungen
+      // zu sein, hat keine Sperre und kann mit "hoch" den Luftsprung zur Rettung nutzen.
+      if (this.onGround && this.chargeLock && this.vy >= 0) this.chargeLock = false;
       // steuerbarer Sprung: früh loslassen = kürzer; in der Luft runter = schneller fallen
       if (this.jumpCut && inp.y > -.5 && this.vy < -150) { this.vy *= .5; this.jumpCut = false; }
       if (this.vy >= 0) this.jumpCut = false;

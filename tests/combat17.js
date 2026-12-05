@@ -29,11 +29,23 @@ const { chromium } = require('playwright-core');
   await step(30, { y: 0 });
   let jumps = 0, wasGround = true;
   for (let k = 0; k < 120; k++) { const s = await step(1, { x: 0, y: -1 }); if (wasGround && !s.ground && s.vy < -300) jumps++; wasGround = s.ground; }
-  ok('Sprung halten = nur ein Sprung (danach erst loslassen)', jumps === 1, { jumps });
-  // Stick zittert um die Schwelle: trotzdem kein zweiter Sprung
-  jumps = 0;
-  for (let k = 0; k < 120; k++) { const s = await step(1, { x: .6, y: k % 2 ? -.45 : -.6 }); if (wasGround && !s.ground && s.vy < -300) jumps++; wasGround = s.ground; }
-  ok('Zitternder Stick löst keinen Dauersprung aus', jumps <= 1, { jumps });
+  ok('Stick oben halten = immer wieder hüpfen (Neuladen bei jeder Landung)', jumps >= 2, { jumps });
+  // in der Luft: kein zusätzlicher Sprung, solange man selbst gesprungen ist (kein Fliegen)
+  r = await p.evaluate(() => { const f = G.fighters[0]; let maxAir = 0, air = 0, airJ = 0, prevVy = 0;
+    for (let k = 0; k < 240; k++) { stepGame(1 / 60); if (!f.onGround) { air++; if (prevVy > 50 && f.vy < -300) airJ++; } else air = 0; maxAir = Math.max(maxAir, air); prevVy = f.vy; }
+    return { maxAir, airJ, y: Math.round(f.y) }; });
+  ok('Kein Fliegen: kein Luftsprung beim Dauerhüpfen', r.airJ === 0, r);
+  // Rettung: vom Rand gefallen (nicht selbst gesprungen), dann hoch halten = Luftsprung
+  r = await p.evaluate(() => { const f = G.fighters[0]; _in.y = 0; for (let k = 0; k < 40; k++) stepGame(1 / 60);
+    f.x = 1300; f.y = 500; f.vx = 0; f.vy = 300; f.onGround = false; f.chargeLock = false; f.airJumps = 1; _in.y = -1; let up = false;
+    for (let k = 0; k < 40; k++) { stepGame(1 / 60); if (f.vy < -300) up = true; } _in.y = 0; return { up }; });
+  ok('Rettung aus dem Fall: hoch halten nutzt den Luftsprung', r.up, r);
+  // Stick nicht oben (losgelassen oder seitlich): nach der Landung kein weiterer Sprung
+  for (const [nm, x, y] of [['losgelassen', 0, 0], ['seitlich', 1, 0], ['schräg unten', .7, .4]]) {
+    r = await p.evaluate(([x, y]) => { const f = G.fighters[0]; f.x = 800; f.y = 560; f.vx = f.vy = 0; _in.x = 0; _in.y = 0; for (let k = 0; k < 60; k++) stepGame(1 / 60);
+      _in.x = x; _in.y = y; let j = 0, was = f.onGround; for (let k = 0; k < 120; k++) { stepGame(1 / 60); if (f.x > 1200 || f.x < 400) f.x = 800; if (was && !f.onGround && f.vy < -300) j++; was = f.onGround; } _in.x = 0; _in.y = 0; return { jumps: j }; }, [x, y]);
+    ok('Kein Sprung, wenn der Stick nicht nach oben zeigt (' + nm + ')', r.jumps === 0, r);
+  }
   await step(60, { x: 0, y: 0 });
 
   // kein Rückstoß: Pistolenkugel macht Schaden, schiebt aber nicht weg
