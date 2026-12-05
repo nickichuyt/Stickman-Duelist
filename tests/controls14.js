@@ -90,19 +90,28 @@ navigator.getGamepads = () => [window.__pad];`;
     e.x = f.x + ex; e.y = f.y; e.vx = e.vy = 0; e.hp = e.maxHp = 9999;
     window._sk = 0; if (!f._skw) { const o = f.skill.bind(f); f.skill = (...a) => { if (f.input.skl) _sk++; return o(...a); }; f._skw = 1; }
   }, [ex, w]);
-  // Nahkampf (1.7): kein Schwung, Schaden bei Berührung in Armrichtung
-  await prep(55, 'sword'); await t.evaluate(() => { const f = G.fighters[0]; f.armA = Math.atan2(0, 1); f.dir = 1; G.fighters[1].x = f.x + 55; }); await t.waitForTimeout(350);
-  r = await t.evaluate(() => ({ hp: Math.round(G.fighters[1].hp), swing: !!G.fighters[0].swing[0] }));
+  // Nahkampf (1.7): kein Schwung, Schaden bei Berührung in Armrichtung (Stick gehalten, Schritt für Schritt)
+  const held = (ex, w, sx, sy, n) => t.evaluate(([ex, w, sx, sy, n]) => {
+    const f = G.fighters[0], e = G.fighters[1]; G.paused = true; f.weapons = [WMAP[w]]; f.skCd = [{}, {}]; f.cd = [0, 0];
+    const real = f.ctrl; f.ctrl = { scheme: 'auto', poll: () => ({ x: sx, y: sy, atk: false, skl: false, flick: null, auto: true }) };
+    const x0 = f.x; for (const pr of G.projs) pr._seen = 1; let shots = 0, dirOk = true; window._bad = null;
+    for (let k = 0; k < n; k++) { stepGame(1 / 60); f.x = x0; f.vx = 0; e.x = f.x + ex; e.y = f.y;
+      for (const pr of G.projs) if (pr.owner === f && !pr._seen) { pr._seen = 1; shots++; const want = Math.atan2(sy, sx); const dv = Math.abs(Math.atan2(Math.sin(Math.atan2(pr.vy, pr.vx) - (sx || sy ? want : f.wAng[0])), Math.cos(Math.atan2(pr.vy, pr.vx) - (sx || sy ? want : f.wAng[0])))); if (dv > .5) { dirOk = false; window._bad = { proj: Math.atan2(pr.vy, pr.vx), want, wAng: f.wAng[0], aim: f.aim, shape: pr.shape, g: pr.g, k }; } } }
+    f.ctrl = real; G.paused = false;
+    return { hp: Math.round(e.hp), swing: !!f.swing[0], shots, dirOk, bad: window._bad || null, dbg: shots ? null : { alive: f.alive, cd: G.mode.countdown, wcd: f.cd, st: Object.keys(f.st).filter(k => f.st[k] > 0), sh: f.shielding, noAtk: !!G.mode.noAttack, w: f.weapons.map(x => x && x.id), inp: f.input } };
+  }, [ex, w, sx, sy, n]);
+  await prep(55, 'sword');
+  r = await held(55, 'sword', .35, 0, 25);
   ok('Nahkampf: Waffe trifft bei Berührung, ohne Schwung', r.hp < 9999 && !r.swing, r);
-  await prep(55, 'sword'); await t.evaluate(() => { const f = G.fighters[0]; f.armA = Math.PI; G.fighters[1].x = f.x + 55; }); await t.waitForTimeout(350);
-  r = await t.evaluate(() => ({ hp: Math.round(G.fighters[1].hp) }));
+  await prep(55, 'sword');
+  r = await held(55, 'sword', -.35, 0, 25);
   ok('Nahkampf: kein Treffer, wenn der Arm wegzeigt', r.hp === 9999, r);
-  await prep(400, 'bazooka'); await t.evaluate(() => { G.fighters[0].armA = 0; }); await t.waitForTimeout(200);
-  r = await t.evaluate(() => { const f = G.fighters[0]; return { atk: f.input.atk, aim: Math.round(f.aim * 100) / 100 }; });
-  ok('Ein-Stick: Kanone schießt von selbst, wenn der Arm auf den Gegner zeigt', r.atk, r);
-  await t.evaluate(() => { G.fighters[0].armA = Math.PI; }); await t.waitForTimeout(200);
-  r = await t.evaluate(() => ({ atk: G.fighters[0].input.atk }));
-  ok('Ein-Stick: Kanone schießt nicht ins Leere', !r.atk, r);
+  await prep(400, 'gun');
+  r = await held(400, 'gun', -.4, 0, 120);   // Gegner rechts, Stick nach links: schießt trotzdem (nach links)
+  ok('Fernwaffe schießt immer, auch ohne Gegner in Schussrichtung, und zwar in Stick-/Handrichtung', r.shots >= 2 && r.dirOk, r);
+  await prep(400, 'gun');
+  r = await held(400, 'gun', 0, 0, 120);
+  ok('Fernwaffe schießt auch bei losgelassenem Stick (in Handrichtung)', r.shots >= 2 && r.dirOk, r);
   await prep(900, 'sword');
   await touch('touchstart', [{ id: 7, x: L.joy.x + 200, y: L.joy.y - 100 }]); await touch('touchmove', [{ id: 7, x: L.joy.x + 90, y: L.joy.y }]); await t.waitForTimeout(200);
   r = await t.evaluate(() => ({ x: G.fighters[0].input.x, sk: _sk }));
@@ -110,9 +119,9 @@ navigator.getGamepads = () => [window.__pad];`;
   await touch('touchend', [{ id: 7, x: 0, y: 0 }]); await t.waitForTimeout(150);
   r = await t.evaluate(() => ({ sk: _sk, x: G.fighters[0].input.x }));
   ok('Ein-Stick: überall greifbar, halten = laufen, loslassen = Skill', moved && r.sk >= 1, r);
-  await t.waitForTimeout(900);
-  r = await t.evaluate(() => { const f = G.fighters[0], h = f.pts[f.hands[0]], sh = f.pts[1]; return { waffeGrad: Math.round(f.wAng[0] * 180 / Math.PI), handUnten: h.y > sh.y + 18 }; });
-  ok('Nach dem Loslassen bleibt der Arm ausgestreckt (Hände nicht unten)', Math.abs(r.waffeGrad) < 15 && !r.handUnten, r);
+  // nach dem Loslassen: Arme fallen pendelnd nach unten (kurz über die Senkrechte hinaus) und hängen dann
+  r = await t.evaluate(() => new Promise(res => { const f = G.fighters[0]; let maxA = -9; const t0 = performance.now(); const iv = setInterval(() => { maxA = Math.max(maxA, f.wAng[0]); if (performance.now() - t0 > 1500) { clearInterval(iv); const h = f.pts[f.hands[0]], sh = f.pts[1]; res({ endGrad: Math.round(f.wAng[0] * 180 / Math.PI), maxGrad: Math.round(maxA * 180 / Math.PI), handUnten: h.y > sh.y + 15 }); } }, 16); }));
+  ok('Nach dem Loslassen fallen die Hände pendelnd nach unten', Math.abs(r.endGrad - 90) < 12 && r.maxGrad > 95 && r.handUnten, r);
   await prep(900, 'sword'); await touch('touchstart', [{ id: 8, x: L.joy.x, y: L.joy.y }]); await touch('touchmove', [{ id: 8, x: L.joy.x, y: L.joy.y + 80 }]); await t.waitForTimeout(250);
   r = await t.evaluate(() => ({ sh: G.fighters[0].shielding })); await touch('touchend', [{ id: 8, x: 0, y: 0 }]); await t.waitForTimeout(150);
   r.sk = await t.evaluate(() => _sk);

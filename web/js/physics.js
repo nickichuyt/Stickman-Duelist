@@ -196,7 +196,7 @@ class Fighter {
       if (!this.shielding && this.shieldCD <= 0 && this.shieldHits < 3) { this.shRegen += dt; if (this.shRegen > 6) { this.shRegen = 0; this.shieldHits++; } }
       this.shieldE = this.shieldCD > 0 ? 0 : this.shieldHits / 3 * 100;
     } else { this.shielding = false; this.crouch = wantDown; }
-    this.updAim();
+    this.updAim(dt);
     // Bewegung
     let spd = 330 * P.speed * this.mods.speed * (st.haste > 0 ? 1.45 : 1) * (st.slow > 0 ? .55 : 1) * (R.turbo ? 1.35 : 1) * (this.zombie ? .6 : 1) * (this.isBoss ? .85 : 1);
     if (this.shielding || this.crouch) spd *= .25;
@@ -250,14 +250,24 @@ class Fighter {
     this.updRag(dt);
     this.hazards(dt);
   }
-  updAim() {
+  updAim(dt = 1 / 60) {
     const t = (G.mode && G.mode.aimTarget) ? G.mode.aimTarget(this) : nearestEnemy(this, 1000);
     this.aimTarget = t && t.alive !== false ? t : null;
     let a; const ms = this.input.mouse, ix = this.input.x || 0, iy = this.input.y || 0, human = !!(this.ctrl || this.lanId != null);
     if (ms) a = Math.atan2(ms.y - this.pts[1].y, ms.x - this.x);   // Maus: Waffe zeigt zum Zeiger
-    else if (human) {   // Stick/Tasten: Arm zeigt in die gedrückte Richtung, sonst bleibt er, wo er war
-      if (Math.hypot(ix, iy) > .3) this.armA = Math.atan2(iy, ix);
-      if (this.armA == null) this.armA = this.dir > 0 ? 0 : Math.PI;
+    else if (human) {
+      // Stick/Tasten gehalten: Arm zeigt genau in diese Richtung (Skill nutzt die zuletzt gehaltene Richtung).
+      // Losgelassen: Arme fallen wie ein Pendel nach unten, wackeln kurz und hängen dann senkrecht.
+      if (this.armA == null) this.armA = Math.PI / 2;
+      if (Math.hypot(ix, iy) > .3) {
+        this.stickA = Math.atan2(iy, ix); this.armA = this.stickA; this.armV = 0;
+        if (Math.abs(Math.cos(this.stickA)) > .2) this.dir = Math.cos(this.stickA) >= 0 ? 1 : -1;
+      } else {
+        let d = Math.atan2(Math.sin(Math.PI / 2 - this.armA), Math.cos(Math.PI / 2 - this.armA));
+        if (Math.abs(d) > 3) d = this.dir > 0 ? Math.abs(d) : -Math.abs(d);   // von oben: vorne herum fallen
+        this.armV = (this.armV || 0) + (d * 70 - (this.armV || 0) * 4.2) * dt;
+        this.armA += this.armV * dt;
+      }
       a = this.armA;
     }
     else if (this.aimOverride != null) a = this.aimOverride;
@@ -265,13 +275,14 @@ class Fighter {
     else if (Math.abs(this.input.x) > .2 || Math.abs(this.input.y) > .2) a = Math.atan2(G.rules.zeroG ? this.input.y : 0, this.input.x || this.dir);
     else a = this.dir > 0 ? 0 : Math.PI;
     this.aim = a;
-    if (human || ms) { if (Math.abs(Math.cos(a)) > .2) this.dir = Math.cos(a) >= 0 ? 1 : -1; }
+    if (ms) { if (Math.abs(Math.cos(a)) > .2) this.dir = Math.cos(a) >= 0 ? 1 : -1; }
+    else if (human) { /* Blickrichtung kommt vom Stick (oben) */ }
     else if (this.aimTarget || this.aimOverride != null) this.dir = Math.cos(a) >= 0 ? 1 : -1;
     else if (Math.abs(this.input.x) > .2) this.dir = Math.sign(this.input.x);
     for (let i = 0; i < 2; i++) {
       const w = this.weapons[i]; if (!w || this.swing[i]) continue;
       // Waffe sitzt am hinteren Ende in der ausgestreckten Hand und zeigt mit der Spitze in Armrichtung
-      this.wAng[i] = angLerp(this.wAng[i], a, human || ms ? .45 : .3);
+      this.wAng[i] = human && !ms ? a : angLerp(this.wAng[i], a, ms ? .45 : .3);
     }
   }
   jump(c) {
@@ -363,7 +374,8 @@ class Fighter {
     // Nahkampf: immer derselbe Schlag von oben nach vorne-unten (Hand führt die Waffe, Vorderseite voran) – keine Rückhand
     if (a.t === 'melee') { /* kein Schwung mehr: Nahkampfwaffen treffen bei Berührung (contactHits) */ }
     else if (a.t === 'shoot') {
-      const h = this.pts[this.hands[i]]; fireProj(this, a.proj, h.x, h.y, this.aim, w, i); Sfx.play('shoot'); this.wAng[i] = this.aim - this.dir * .25;
+      const h = this.pts[this.hands[i]], human = !!(this.ctrl || this.lanId != null) && !(this.input && this.input.mouse), sa = human ? this.wAng[i] : this.aim;
+      fireProj(this, a.proj, h.x, h.y, sa, w, i); Sfx.play('shoot'); if (!human) this.wAng[i] = this.aim - this.dir * .25;
     } else if (a.t === 'beam') doBeam(this, { dmg: a.dmg * dmgMult(this, i), knock: a.knock, len: a.len, st: a.st, color: w.color, hand: i });
   }
   /* Nahkampfwaffe trifft, sobald sie einen Gegner berührt – wie im Original einfach Schaden, keine Schlag-Animation.
@@ -428,14 +440,9 @@ function pointCollide(p) {
 function canHit(a, b) { return a !== b && a.team !== b.team; }
 /* Ein-Stick-Steuerung: zuschlagen, sobald ein Treffer möglich ist; Fernwaffen schießen von selbst */
 function autoAttack(f) {
-  const t = f.aimTarget; if (!t || f.shielding) return false;
-  const ty = t.pts ? t.pts[1].y : t.y, dx = t.x - f.x, dy = ty - f.pts[1].y, d = Math.hypot(dx, dy);
-  return f.weapons.some((w, i) => {
-    if (!w) return false;
-    if (w.attack.t === 'melee') return false;   // Nahkampf trifft bei Berührung
-    const off = Math.abs(Math.atan2(Math.sin(Math.atan2(dy, dx) - f.aim), Math.cos(Math.atan2(dy, dx) - f.aim)));
-    return d < (w.attack.t === 'beam' ? 520 : 640) && off < .45;   // schießt, wenn der Arm ungefähr auf den Gegner zeigt
-  });
+  // Ein-Stick: Fernwaffen schießen immer (so schnell die Abklingzeit erlaubt) in Hand-/Waffenrichtung; Nahkampf trifft bei Berührung
+  if (f.shielding) return false;
+  return f.weapons.some(w => w && w.attack.t !== 'melee');
 }
 function nearestEnemy(f, maxD, x, y, team) {
   x = x == null ? f.x : x; y = y == null ? f.y : y; team = team == null ? f.team : team;
@@ -490,7 +497,7 @@ function hurt(o, dmg, kx, ky, src, opt = {}) {
   if (o.st.untouch > 0 && !opt.env) return false;
   if (o.bubble > 0 && !opt.env && !opt.dot) { o.bubble--; ringFx(o.pts[1].x, o.pts[1].y, 50 * o.s, '#9ef'); Sfx.play('shield'); return false; }
   if (o.shielding && !opt.env && !opt.dot && !opt.unblock) {
-    if (G.rules.noHP) { o.vx += kx * .15; o.vy += ky * .1; }
+    o.vx += kx * .12; o.vy += ky * .08;
     burst(o.pts[1].x, o.pts[1].y, '#8ef', 6, 220); Sfx.play('shield');
     shieldHit(o);
     return false;
@@ -498,15 +505,18 @@ function hurt(o, dmg, kx, ky, src, opt = {}) {
   if (o.crouch && !opt.env) dmg *= .5;
   if (G.rules.oneHit && !opt.env && !opt.dot && dmg > 0) dmg = 9999;
   const P = G.P;
-  const knockOn = opt.env || G.rules.noHP;   // sonst kein Rückstoß: Treffer machen nur Schaden
-  if (!knockOn && (kx || ky)) { for (const p of o.pts) { const f = .004 * (.5 + Math.random()); p.px -= kx * f; p.py -= ky * f; } }   // nur kurzes Zucken
-  if (knockOn && !opt.noKnock && (kx || ky)) {
-    let km = P.knock * (G.rules.noHP ? (.55 + o.dmgPct / 70) : (1 + (1 - o.hp / o.maxHp) * .6)) / o.mods.knockRes;
+  if (!opt.noKnock && (kx || ky)) {
+    // Rückstoß: Treffer schieben ein Stück weg, aber nie quer über die Karte (früher bis zu 4× so stark)
+    let km = P.knock * (G.rules.noHP ? (.55 + o.dmgPct / 70) : (1 + (1 - o.hp / o.maxHp) * .3)) / o.mods.knockRes;
+    if (!opt.env) km *= G.rules.noHP ? .6 : .4;
     if (o.isBoss) km *= .45; km /= Math.sqrt(o.s);
-    o.vx += kx * km; o.vy += ky * km;
-    o.st.hit = Math.max(o.st.hit || 0, .18 + Math.min(.35, Math.hypot(kx, ky) * km / 3000));
+    let dvx = kx * km, dvy = ky * km;
+    if (!opt.env && !G.rules.noHP) { dvx = clamp(dvx, -430, 430); dvy = clamp(dvy, -380, 300); }
+    o.vx += dvx; o.vy += dvy;
+    if (!opt.env && !G.rules.noHP) { o.vx = clamp(o.vx, -560, 560); if (o.vy < -520) o.vy = -520; }
+    o.st.hit = Math.max(o.st.hit || 0, .12 + Math.min(.2, Math.hypot(dvx, dvy) / 3000));
     if (ky * km < -100) { o.onGround = false; o.ground = null; }
-    for (const p of o.pts) { const f = .012 * (.5 + Math.random()); p.px -= kx * km * f; p.py -= ky * km * f; }
+    for (const p of o.pts) { const f = .012 * (.5 + Math.random()); p.px -= dvx * f; p.py -= dvy * f; }
   }
   if (opt.st) applyStatus(o, opt.st[0], opt.st[1]);
   if (src && src !== o && src.pts) { o.lastHit = src; o.lastHitT = G.time; }
@@ -689,7 +699,8 @@ function doSlam(f, a, M) {
   }
 }
 function doSkill(f, sk, wi) {
-  const a = sk.act, hand = f.pts[f.hands[wi]], ang = f.aim, M = dmgMult(f, wi), w = f.weapons[wi];
+  const a = sk.act, hand = f.pts[f.hands[wi]], M = dmgMult(f, wi), w = f.weapons[wi];
+  const ang = (f.ctrl || f.lanId != null) && !(f.input && f.input.mouse) && f.stickA != null ? f.stickA : f.aim;   // zuletzt gehaltene Richtung
   switch (a.k) {
     case 'proj': fireProj(f, a.p, hand.x, hand.y, ang, w, wi); break;
     case 'aoe': doAoe(f, a, M, sk.c); if (a.multi) f.multi = { n: a.multi - 1, t: .15, a, M, c: sk.c }; break;

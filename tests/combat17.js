@@ -55,14 +55,22 @@ const { chromium } = require('playwright-core');
     for (let k = 0; k < 4; k++) { fireProj(e, WMAP.gun.attack.proj, f.x + 100, f.y - 20, Math.PI, WMAP.gun, 0); for (let j = 0; j < 20; j++) stepGame(1 / 60); }
     return { moved: Math.round(Math.abs(f.x - x0)), dmg: Math.round(hp0 - f.hp), dbg: { alive: f.alive, sh: f.shielding, st: Object.keys(f.st).filter(k => f.st[k] > 0), bubble: f.bubble, paused: G.paused, running: G.running, over: !!G.mode.over, cd: G.mode.countdown, teams: [f.team, e.team], y: Math.round(f.y), projs: G.projs.length } };
   });
-  ok('Kein Rückstoß: Treffer machen Schaden, schieben aber nicht weg', r.dmg > 0 && r.moved < 8, r);
+  ok('Kleiner Rückstoß: Treffer schieben ein Stück, aber nicht weit', r.dmg > 0 && r.moved > 4 && r.moved < 220, r);
   // gegen den Beschuss weiterlaufen
   r = await p.evaluate(() => {
-    const f = G.fighters[0], e = G.fighters[1]; f.x = 700; _in.x = 1; const x0 = f.x;
+    const f = G.fighters[0], e = G.fighters[1]; f.weapons = [WMAP.bow]; f.x = 700; _in.x = 1; const x0 = f.x;   // Bogen: wehrt keine Kugeln ab
     for (let k = 0; k < 6; k++) { fireProj(e, WMAP.gun.attack.proj, f.x + 90, f.y - 20, Math.PI, WMAP.gun, 0); for (let j = 0; j < 10; j++) stepGame(1 / 60); }
     _in.x = 0; return { gained: Math.round(f.x - x0) };
   });
-  ok('Man kann trotz Beschuss auf den Schützen zulaufen', r.gained > 100, r);
+  ok('Unter Dauerbeschuss wird man gebremst (ohne Beschuss ca. 320)', r.gained < 290, r);
+  // harter Nahkampftreffer: schleudert nicht über die Karte
+  r = await p.evaluate(() => {
+    const f = G.fighters[0], e = G.fighters[1]; f.x = 800; f.y = 560; f.vx = f.vy = 0; f.st.untouch = 0; for (let k = 0; k < 30; k++) stepGame(1 / 60);
+    const x0 = f.x; hurt(f, 20, -700, -500, e, {}); hurt(f, 20, -700, -500, e, {}); let maxD = 0;
+    for (let k = 0; k < 90; k++) { stepGame(1 / 60); maxD = Math.max(maxD, Math.abs(f.x - x0)); }
+    return { maxD: Math.round(maxD), alive: f.alive };
+  });
+  ok('Harter Treffer schleudert nicht über die Karte', r.alive && r.maxD > 15 && r.maxD < 320, r);
 
   // Arm/Waffe folgt dem Stick – auch nach oben (nicht horizontal)
   for (const [nm, x, y] of [['nach oben', 0, -1], ['schräg oben rechts', .7, -.7], ['nach links', -1, 0], ['nach unten rechts', .7, .7]]) {
@@ -71,9 +79,9 @@ const { chromium } = require('playwright-core');
       return { waffeGrad: Math.round(Math.abs(d) * 180 / Math.PI), armGrad: Math.round(Math.abs(Math.atan2(Math.sin(Math.atan2(h.y - sh.y, h.x - sh.x) - want), Math.cos(Math.atan2(h.y - sh.y, h.x - sh.x) - want))) * 180 / Math.PI) }; }, [x, y]);
     ok('Waffe und Arm zeigen ' + nm, r.waffeGrad < 12 && r.armGrad < 40, r);
   }
-  await step(20, { x: 0, y: 0 });
-  r = await p.evaluate(() => { const a = G.fighters[0].wAng[0], w = Math.PI / 4; return { grad: Math.round(Math.abs(Math.atan2(Math.sin(a - w), Math.cos(a - w))) * 180 / Math.PI) }; });
-  ok('Stick losgelassen: Arm bleibt in der letzten Richtung', r.grad < 15, r);
+  await step(90, { x: 0, y: 0 });
+  r = await p.evaluate(() => ({ grad: Math.round(G.fighters[0].wAng[0] * 180 / Math.PI) }));
+  ok('Stick losgelassen: Arm hängt danach nach unten', Math.abs(r.grad - 90) < 12, r);
 
   // Dash an der Kante: bleibt auf der Plattform
   await setup('katana'); await step(200, { x: 0, y: 0 });
